@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Privacy-first, on-device rPPG telemedicine pre-consult screening web app (heart rate & respiration rate) engineered for Bangladesh clinics and Android smartphones." />
+  <meta name="theme-color" content="#0d7377" />
+  <title>ShastoScan BD — On-Device rPPG Telemedicine Pre-Consult Screening</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 12h3.5l2.5-7 4 14 3-9 2 2h5"/>
+          </svg>
+        </div>
+        <div>
+          <h1 id="app-title">ShastoScan BD</h1>
+          <p id="app-subtitle">On-device rPPG pre-consult screening · Bangladesh telemedicine</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="btn-voice" type="button" class="btn btn-sm" aria-pressed="false">
+          <span id="voice-icon" aria-hidden="true">🔇</span>
+          <span id="voice-label">Voice: Off</span>
+        </button>
+        <div class="segmented" role="group" aria-label="Language">
+          <button id="lang-en" type="button" class="active">EN</button>
+          <button id="lang-bn" type="button">বাংলা</button>
+        </div>
+      </div>
+    </header>
+
+    <div id="consent-banner" class="consent-banner">
+      <p id="consent-text" style="margin:0; flex:1; min-width:220px;">
+        <strong>100% On-Device &amp; Non-Diagnostic:</strong> Video frames stay in device RAM and are never uploaded or stored. Results are a pre-consult screening aid only — confirm abnormal readings with a clinician or pulse oximeter.
+      </p>
+      <button id="btn-consent" type="button" class="btn btn-sm">I Understand</button>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="Workspace tabs">
+      <button id="tab-scan" class="tab active" data-tab="scan" type="button" role="tab" aria-selected="true">Pre-Consult Scan</button>
+      <button id="tab-lab" class="tab" data-tab="lab" type="button" role="tab" aria-selected="false">Signal Lab (POS vs CHROM)</button>
+      <button id="tab-queue" class="tab" data-tab="queue" type="button" role="tab" aria-selected="false">
+        <span id="tab-queue-label">Offline Queue</span>
+        <span id="queue-badge" class="badge-count mono">0</span>
+      </button>
+    </nav>
+
+    <main>
+      <!-- SCAN TAB -->
+      <section id="panel-scan">
+        <div class="grid-main">
+          <div class="card">
+            <div class="card-row">
+              <div class="segmented">
+                <button id="src-sim" type="button" class="active">Demo Sim</button>
+                <button id="src-cam" type="button">Live Camera</button>
+              </div>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <label id="lbl-algo" for="algo-select" style="font-size:12px; color:var(--text-muted);">Algorithm</label>
+                <select id="algo-select" class="select" style="width:auto; padding:5px 8px; font-size:12px;">
+                  <option value="FUSION" selected>FUSION (Auto: POS+CHROM)</option>
+                  <option value="POS">POS</option>
+                  <option value="CHROM">CHROM</option>
+                  <option value="GREEN">GREEN (Baseline)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="viewport">
+              <video id="video-el" class="hidden" autoplay playsinline muted></video>
+              <canvas id="capture-canvas"></canvas>
+              <div class="vp-top">
+                <span id="source-badge" class="vp-chip">Simulated RGB · 30 fps</span>
+                <span id="scan-timer-badge" class="vp-chip mono">Monitoring</span>
+              </div>
+              <div class="vp-coach">
+                <span id="coach-dot" class="dot"></span>
+                <span id="coach-text">Initializing on-device signal buffer…</span>
+              </div>
+            </div>
+
+            <div id="cam-error" class="notice-warn hidden" role="alert"></div>
+
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button id="btn-start-scan" type="button" class="btn btn-primary" style="flex:1; min-width:150px;">Start 30s Check-In</button>
+              <select id="scan-duration" class="select" aria-label="Scan duration" style="width:74px;">
+                <option value="30" selected>30s</option>
+                <option value="45">45s</option>
+              </select>
+              <button id="btn-reset" type="button" class="btn">Reset</button>
+            </div>
+
+            <div id="sim-controls" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
+              <div class="card-row">
+                <span id="lbl-scenario" style="font-size:12px; color:var(--text-muted); font-weight:600;">Test Scenario (Bangladesh Real-World)</span>
+                <select id="sim-tone" class="select" aria-label="Skin tone preset" style="width:auto; padding:4px 8px; font-size:12px;">
+                  <option value="fair">Tone: Fair</option>
+                  <option value="medium" selected>Tone: Medium (South Asian)</option>
+                  <option value="deep">Tone: Deep Brown</option>
+                </select>
+              </div>
+              <div class="scenario-grid">
+                <button data-scenario="daylight" type="button" class="btn btn-sm sc-btn active">Daylight</button>
+                <button data-scenario="postwalk" type="button" class="btn btn-sm sc-btn">Post-Walk</button>
+                <button data-scenario="motion" type="button" class="btn btn-sm sc-btn">Head Motion</button>
+                <button data-scenario="flicker" type="button" class="btn btn-sm sc-btn">50Hz Flicker</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="stack">
+            <div class="kpi-grid">
+              <div class="kpi">
+                <div class="kpi-label"><span id="lbl-hr">Heart Rate</span><span id="beat-dot" class="beat-dot" aria-hidden="true"></span></div>
+                <div class="kpi-value mono"><span id="val-hr">--</span><span class="kpi-unit">BPM</span></div>
+                <div id="note-hr" class="kpi-note">Calibrating…</div>
+              </div>
+              <div class="kpi">
+                <div id="lbl-rr" class="kpi-label">Respiration</div>
+                <div class="kpi-value mono"><span id="val-rr">--</span><span class="kpi-unit">br/m</span></div>
+                <div id="note-rr" class="kpi-note">Calibrating…</div>
+              </div>
+              <div class="kpi">
+                <div id="lbl-sqi" class="kpi-label">Signal Quality</div>
+                <div class="kpi-value mono"><span id="val-sqi">--</span><span class="kpi-unit">/100</span></div>
+                <div id="note-conf" class="kpi-note">Waiting…</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-row">
+                <span id="lbl-bvp" style="font-size:12px; font-weight:600;">Filtered Pulse Waveform (BVP · 0.7–3.0 Hz)</span>
+                <span id="meta-snr" class="mono" style="font-size:12px; color:var(--text-muted);">SNR: -- dB</span>
+              </div>
+              <div class="wave-box"><canvas id="bvp-canvas"></canvas></div>
+              <div class="sqi-bars">
+                <div>
+                  <div class="bar-label"><span id="lbl-q-snr">SNR</span><span id="val-q-snr" class="mono">--</span></div>
+                  <div class="bar-track"><div id="bar-q-snr" class="bar-fill" style="width:0%"></div></div>
+                </div>
+                <div>
+                  <div class="bar-label"><span id="lbl-q-light">Lighting</span><span id="val-q-light" class="mono">--</span></div>
+                  <div class="bar-track"><div id="bar-q-light" class="bar-fill" style="width:0%; background:var(--success)"></div></div>
+                </div>
+                <div>
+                  <div class="bar-label"><span id="lbl-q-motion">Stability</span><span id="val-q-motion" class="mono">--</span></div>
+                  <div class="bar-track"><div id="bar-q-motion" class="bar-fill" style="width:0%; background:var(--chart-chrom)"></div></div>
+                </div>
+                <div>
+                  <div class="bar-label"><span id="lbl-q-flicker">Anti-Flicker</span><span id="val-q-flicker" class="mono">--</span></div>
+                  <div class="bar-track"><div id="bar-q-flicker" class="bar-fill" style="width:0%; background:var(--warning)"></div></div>
+                </div>
+              </div>
+              <div class="hrv-strip">
+                <span id="lbl-hrv-title">HRV Trend (RMSSD / SDNN · gated ≥12s high-SQI)</span>
+                <span id="val-hrv" class="mono" style="color:var(--text);">--</span>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-row">
+                <h2 id="lbl-triage-title">Pre-Consult Triage Card</h2>
+                <span id="triage-status-pill" class="pill">Pending scan</span>
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label id="lbl-patient-id" for="input-patient-id">Patient Ref ID</label>
+                  <input id="input-patient-id" class="input mono" type="text" value="BD-TM-101" maxlength="40" />
+                </div>
+                <div class="field">
+                  <label id="lbl-age-group" for="input-age">Age Group</label>
+                  <select id="input-age" class="select">
+                    <option value="18-39" selected>Adult (18–39)</option>
+                    <option value="40-59">Adult (40–59)</option>
+                    <option value="60+">Senior (60+)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label id="lbl-ref-ox" for="input-ref-ox">Oximeter BPM (Optional)</label>
+                  <input id="input-ref-ox" class="input mono" type="number" min="35" max="200" placeholder="e.g. 74" />
+                </div>
+              </div>
+              <div id="symptom-row" class="symptom-row" role="group" aria-label="Optional symptoms">
+                <label class="sym-chip"><input type="checkbox" data-sym="fever" /><span id="sym-fever">Fever</span></label>
+                <label class="sym-chip"><input type="checkbox" data-sym="cough" /><span id="sym-cough">Cough</span></label>
+                <label class="sym-chip"><input type="checkbox" data-sym="breathless" /><span id="sym-breathless">Breathless</span></label>
+                <label class="sym-chip"><input type="checkbox" data-sym="dizziness" /><span id="sym-dizziness">Dizziness</span></label>
+                <label class="sym-chip"><input type="checkbox" data-sym="exertion" /><span id="sym-exertion">Recent walk</span></label>
+              </div>
+              <p id="triage-summary-text" class="summary-box">
+                Run a 30s check-in or save the current high/medium confidence snapshot to generate a lightweight telemedicine JSON packet (&lt; 400 bytes, zero video).
+              </p>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <button id="btn-save-record" type="button" class="btn btn-primary btn-sm">Save to Offline Queue</button>
+                <button id="btn-copy-json" type="button" class="btn btn-sm">Copy JSON Packet</button>
+                <button id="btn-copy-fhir" type="button" class="btn btn-sm">Copy FHIR R4</button>
+                <span id="save-toast" class="text-success hidden" style="font-size:12px; font-weight:600;">Saved ✓</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SIGNAL LAB TAB -->
+      <section id="panel-lab" class="hidden stack">
+        <div class="card">
+          <div class="card-row">
+            <div>
+              <h2 id="lbl-fft-title">Live FFT Power Spectrum Comparison (42–180 BPM)</h2>
+              <p id="lbl-fft-desc" style="margin:2px 0 0; font-size:12px; color:var(--text-muted);">
+                POS, CHROM, and GREEN computed simultaneously on the exact same RGB buffer. Switch to “Head Motion” to see POS reject motion artifacts that fool raw GREEN.
+              </p>
+            </div>
+            <div class="legend">
+              <span><i style="background:var(--chart-pos)"></i>POS</span>
+              <span><i style="background:var(--chart-chrom)"></i>CHROM</span>
+              <span><i style="background:var(--chart-green)"></i>GREEN</span>
+            </div>
+          </div>
+          <div class="wave-box tall"><canvas id="fft-canvas"></canvas></div>
+        </div>
+
+        <div class="lab-grid">
+          <div class="card table-wrap">
+            <h3 id="lbl-compare-title" style="margin-bottom:8px;">Algorithm Benchmark (Current Buffer)</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th id="th-algo">Algorithm</th><th id="th-hr">HR (BPM)</th><th id="th-rr">RR (br/m)</th><th id="th-snr">SNR (dB)</th><th id="th-sqi">SQI</th><th id="th-status">Status</th>
+                </tr>
+              </thead>
+              <tbody id="compare-tbody" class="mono"></tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <h3 id="lbl-diag-title">Imaging &amp; Environment Diagnostics</h3>
+            <div class="stats-grid" style="grid-template-columns:repeat(2,1fr);">
+              <div class="stat-tile"><span id="lbl-d-luma">Avg Luma (0–255)</span><strong id="diag-luma" class="mono">--</strong></div>
+              <div class="stat-tile"><span id="lbl-d-fps">Measured FPS</span><strong id="diag-fps" class="mono">--</strong></div>
+              <div class="stat-tile"><span id="lbl-d-motion">Motion Index</span><strong id="diag-motion" class="mono">--</strong></div>
+              <div class="stat-tile"><span id="lbl-d-flicker">50/100Hz Flicker</span><strong id="diag-flicker" class="mono">--</strong></div>
+            </div>
+            <p id="lbl-flicker-note" style="font-size:12px; color:var(--text-muted); margin:0;">
+              Bangladesh AC mains run at <strong>50 Hz</strong>; full-wave LED bulbs ripple at 100 Hz, aliasing near 10 Hz at 30 fps. The SQI gate monitors that band continuously.
+            </p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-row">
+            <span id="lbl-rr-wave" style="font-size:12px; font-weight:600;">Differential Respiration Waveform (RIIV · 0.13–0.60 Hz)</span>
+            <span id="meta-rr-snr" class="mono" style="font-size:12px; color:var(--text-muted);">RR SNR: -- dB</span>
+          </div>
+          <div class="wave-box" style="height:96px;"><canvas id="rr-canvas"></canvas></div>
+        </div>
+      </section>
+
+      <!-- OFFLINE QUEUE TAB -->
+      <section id="panel-queue" class="hidden stack">
+        <div class="card">
+          <div class="card-row">
+            <div>
+              <h2 id="lbl-queue-title">Offline Telemedicine Queue (Numeric Only)</h2>
+              <p id="lbl-queue-desc" style="margin:2px 0 0; font-size:12px; color:var(--text-muted);">Built for low-bandwidth rural clinics. Zero video or images ever stored.</p>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button id="btn-seed-val" type="button" class="btn btn-sm">Load Demo Validation</button>
+              <button id="btn-export-json" type="button" class="btn btn-sm">Export JSON</button>
+              <button id="btn-export-csv" type="button" class="btn btn-sm">Export CSV</button>
+              <button id="btn-mark-synced" type="button" class="btn btn-sm btn-primary">Mark Synced</button>
+              <button id="btn-clear-queue" type="button" class="btn btn-sm btn-danger">Clear</button>
+            </div>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-tile"><span id="lbl-st-total">Total Scans</span><strong id="stat-total" class="mono">0</strong></div>
+            <div class="stat-tile"><span id="lbl-st-pending">Pending Sync</span><strong id="stat-pending" class="mono">0</strong></div>
+            <div class="stat-tile"><span id="lbl-st-paired">Oximeter-Paired</span><strong id="stat-paired" class="mono">0</strong></div>
+            <div class="stat-tile"><span id="lbl-st-mae">MAE / RMSE</span><strong id="stat-mae" class="mono">--</strong></div>
+          </div>
+
+          <div class="filter-bar">
+            <button data-filter="all" type="button" class="btn btn-sm filter-btn active">All</button>
+            <button data-filter="pending" type="button" class="btn btn-sm filter-btn">Pending</button>
+            <button data-filter="paired" type="button" class="btn btn-sm filter-btn">Oximeter-Paired</button>
+            <button data-filter="review" type="button" class="btn btn-sm filter-btn">Review / Retry</button>
+          </div>
+
+          <div class="table-wrap" style="margin-top:8px;">
+            <table>
+              <thead>
+                <tr>
+                  <th id="qth-time">Time</th><th id="qth-ref">Patient Ref</th><th id="qth-hrrr">HR / RR</th><th id="qth-ox">Ref Ox</th><th id="qth-sqi">SQI / Algo</th><th id="qth-flag">Flag</th><th id="qth-sync">Sync</th><th style="width:36px;"></th>
+                </tr>
+              </thead>
+              <tbody id="queue-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Bland-Altman Validation Card -->
+        <div class="card">
+          <div class="card-row">
+            <div>
+              <h3 id="lbl-ba-title">Phase 2 Validation — Bland-Altman Agreement Plot (HR vs Oximeter)</h3>
+              <p id="lbl-ba-meta" style="margin:2px 0 0; font-size:12px; color:var(--text-muted);">
+                Add records with Reference Oximeter BPM (or click “Load Demo Validation”) to inspect Bias, 95% Limits of Agreement, and ±5 BPM accuracy.
+              </p>
+            </div>
+            <span id="ba-within5" class="pill mono">--</span>
+          </div>
+          <div class="wave-box tall" style="height:190px;"><canvas id="ba-canvas"></canvas></div>
+        </div>
+
+        <div class="card">
+          <div class="card-row">
+            <h3 id="lbl-payload-title">Telemedicine API Payload Preview (FHIR-Inspired JSON)</h3>
+            <span id="payload-bytes" class="mono" style="font-size:12px; color:var(--text-muted);">0 bytes</span>
+          </div>
+          <pre id="payload-preview">{}</pre>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span id="footer-note">Screening aid only (not DGDA-approved medical diagnosis). Process locally · Never record or upload faces.</span>
+      <span class="mono">ShastoScan BD v2.0 · Offline-First PWA</span>
+    </footer>
+  </div>
+
+  <script src="dsp.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

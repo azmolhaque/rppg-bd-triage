@@ -1,0 +1,2514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShastoScan BD v2.0 — On-Device rPPG Telemedicine Triage</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #f4f7f6;
+      --card: #ffffff;
+      --secondary: #edf2f1;
+      --border: #d5e0de;
+      --foreground: #122120;
+      --muted-foreground: #526866;
+      --primary: #0d7377;
+      --primary-foreground: #ffffff;
+      --success: #0e7c58;
+      --warning: #b45309;
+      --error: #b91c1c;
+      --chart-1: #0d7377;
+      --chart-2: #2563eb;
+      --chart-4: #d97706;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0c1414;
+        --card: #131f1f;
+        --secondary: #1a2929;
+        --border: #273b3a;
+        --foreground: #e8f1f0;
+        --muted-foreground: #93aba8;
+        --primary: #22a6a1;
+        --primary-foreground: #071919;
+        --success: #34d399;
+        --warning: #fbbf24;
+        --error: #f87171;
+        --chart-1: #2dd4bf;
+        --chart-2: #60a5fa;
+        --chart-4: #fbbf24;
+      }
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; }
+    canvas { display: block; }
+    .tab.active { color: var(--foreground); border-bottom-color: var(--primary); }
+    .segmented button.active { background: var(--primary); color: var(--primary-foreground); }
+    .sc-btn.active { border-color: var(--primary); background: var(--secondary); color: var(--foreground); font-weight: 600; }
+    .filter-btn.active { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+    .pill.success { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
+    .pill.warning { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); }
+    .pill.error { background: color-mix(in srgb, var(--error) 16%, transparent); color: var(--error); }
+    .sym-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--background); color: var(--muted-foreground); font-size: 12px; cursor: pointer; user-select: none; }
+    .sym-chip input { margin: 0; accent-color: var(--primary); }
+    .sym-chip.checked { border-color: var(--primary); background: var(--secondary); color: var(--foreground); font-weight: 600; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--success); }
+    .dot.warning { background: var(--warning); }
+    .dot.error { background: var(--error); }
+    .beat-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--success); margin-left: 5px; vertical-align: middle; opacity: 0.35; transition: transform 0.12s ease, opacity 0.12s ease; }
+    .beat-dot.pulse { opacity: 1; transform: scale(1.4); }
+    .row-del { background: none; border: 1px solid transparent; color: var(--muted-foreground); cursor: pointer; padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+    .row-del:hover { color: var(--error); border-color: color-mix(in srgb, var(--error) 40%, transparent); }
+    .text-success { color: var(--success); }
+    .text-warning { color: var(--warning); }
+    .text-error { color: var(--error); }
+    button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-0 m-0">
+  <div class="max-w-6xl mx-auto px-3 sm:px-5 py-4 space-y-4">
+
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shrink-0">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 12h3.5l2.5-7 4 14 3-9 2 2h5"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 id="app-title" class="text-base sm:text-lg font-semibold tracking-tight leading-tight">ShastoScan BD</h1>
+          <p id="app-subtitle" class="text-xs text-[var(--muted-foreground)] truncate">On-device rPPG pre-consult screening · Bangladesh telemedicine</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button id="btn-voice" type="button" aria-pressed="false" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:opacity-85 cursor-pointer flex items-center gap-1.5">
+          <span id="voice-icon" aria-hidden="true">🔇</span>
+          <span id="voice-label">Voice: Off</span>
+        </button>
+        <div class="segmented inline-flex rounded-md border border-[var(--border)] bg-[var(--card)] p-0.5 text-xs font-semibold" role="group" aria-label="Language">
+          <button id="lang-en" type="button" class="active px-2.5 py-1 rounded text-[var(--muted-foreground)] cursor-pointer">EN</button>
+          <button id="lang-bn" type="button" class="px-2.5 py-1 rounded text-[var(--muted-foreground)] cursor-pointer">বাংলা</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Consent Banner -->
+    <div id="consent-banner" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs">
+      <p id="consent-text" class="text-[var(--muted-foreground)] leading-relaxed flex-1">
+        <strong class="text-[var(--foreground)] font-medium">100% On-Device &amp; Non-Diagnostic:</strong> Video frames stay in device RAM and are never uploaded or stored. Results are a pre-consult screening aid only — confirm abnormal readings with a clinician or pulse oximeter.
+      </p>
+      <button id="btn-consent" type="button" class="px-3 py-1.5 rounded-md bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] font-medium whitespace-nowrap hover:opacity-85 cursor-pointer shrink-0">
+        I Understand
+      </button>
+    </div>
+
+    <!-- Tabs -->
+    <nav class="flex items-center gap-1 border-b border-[var(--border)] overflow-x-auto whitespace-nowrap" role="tablist">
+      <button id="tab-scan" data-tab="scan" type="button" role="tab" aria-selected="true" class="tab active px-3.5 py-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer">Pre-Consult Scan</button>
+      <button id="tab-lab" data-tab="lab" type="button" role="tab" aria-selected="false" class="tab px-3.5 py-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer">Signal Lab (POS vs CHROM)</button>
+      <button id="tab-queue" data-tab="queue" type="button" role="tab" aria-selected="false" class="tab px-3.5 py-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer inline-flex items-center gap-1.5">
+        <span id="tab-queue-label">Offline Queue</span>
+        <span id="queue-badge" class="mono px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs">0</span>
+      </button>
+    </nav>
+
+    <!-- SCAN TAB -->
+    <section id="panel-scan" class="space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <!-- Capture Column -->
+        <div class="lg:col-span-6 min-w-0">
+          <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3.5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="segmented inline-flex rounded-md border border-[var(--border)] bg-[var(--background)] p-0.5 text-xs font-semibold">
+                <button id="src-sim" type="button" class="active px-2.5 py-1 rounded text-[var(--muted-foreground)] cursor-pointer">Demo Sim</button>
+                <button id="src-cam" type="button" class="px-2.5 py-1 rounded text-[var(--muted-foreground)] cursor-pointer">Live Camera</button>
+              </div>
+              <div class="flex items-center gap-2 text-xs">
+                <label id="lbl-algo" for="algo-select" class="text-[var(--muted-foreground)]">Algorithm</label>
+                <select id="algo-select" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-medium cursor-pointer">
+                  <option value="FUSION" selected>FUSION (Auto: POS+CHROM)</option>
+                  <option value="POS">POS</option>
+                  <option value="CHROM">CHROM</option>
+                  <option value="GREEN">GREEN (Baseline)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="relative rounded-lg overflow-hidden border border-[var(--border)] bg-[var(--background)] aspect-[4/3] w-full">
+              <video id="video-el" class="hidden w-full h-full object-cover" autoplay playsinline muted></video>
+              <canvas id="capture-canvas" class="w-full h-full"></canvas>
+              <div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 pointer-events-none">
+                <span id="source-badge" class="px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] text-xs font-medium opacity-95">Simulated RGB · 30 fps</span>
+                <span id="scan-timer-badge" class="mono px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] text-xs opacity-95">Monitoring</span>
+              </div>
+              <div class="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] flex items-center gap-2 text-xs opacity-95">
+                <span id="coach-dot" class="dot"></span>
+                <span id="coach-text" class="font-medium leading-snug truncate">Initializing on-device signal buffer…</span>
+              </div>
+            </div>
+
+            <div id="cam-error" role="alert" class="hidden px-3 py-2 rounded-lg border border-[var(--warning)] bg-[var(--secondary)] text-xs leading-relaxed"></div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-start-scan" type="button" class="flex-1 min-w-[140px] px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-semibold hover:opacity-90 cursor-pointer">Start 30s Check-In</button>
+              <select id="scan-duration" aria-label="Scan duration" class="px-2.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-medium cursor-pointer">
+                <option value="30" selected>30s</option>
+                <option value="45">45s</option>
+              </select>
+              <button id="btn-reset" type="button" class="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs font-medium hover:opacity-80 cursor-pointer">Reset</button>
+            </div>
+
+            <div id="sim-controls" class="pt-2.5 border-t border-[var(--border)] space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span id="lbl-scenario" class="font-medium text-[var(--muted-foreground)]">Test Scenario (Bangladesh Real-World)</span>
+                <select id="sim-tone" aria-label="Skin tone preset" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] text-xs cursor-pointer">
+                  <option value="fair">Tone: Fair</option>
+                  <option value="medium" selected>Tone: Medium (South Asian)</option>
+                  <option value="deep">Tone: Deep Brown</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                <button data-scenario="daylight" type="button" class="sc-btn active px-2 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs font-medium text-[var(--muted-foreground)] cursor-pointer">Daylight</button>
+                <button data-scenario="postwalk" type="button" class="sc-btn px-2 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs font-medium text-[var(--muted-foreground)] cursor-pointer">Post-Walk</button>
+                <button data-scenario="motion" type="button" class="sc-btn px-2 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs font-medium text-[var(--muted-foreground)] cursor-pointer">Head Motion</button>
+                <button data-scenario="flicker" type="button" class="sc-btn px-2 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs font-medium text-[var(--muted-foreground)] cursor-pointer">50Hz Flicker</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Vitals Column -->
+        <div class="lg:col-span-6 space-y-3 min-w-0">
+          <div class="grid grid-cols-3 gap-2.5">
+            <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3 space-y-1 min-w-0">
+              <div class="text-xs text-[var(--muted-foreground)] truncate"><span id="lbl-hr">Heart Rate</span><span id="beat-dot" class="beat-dot" aria-hidden="true"></span></div>
+              <div class="flex items-baseline gap-1">
+                <span id="val-hr" class="mono text-2xl sm:text-3xl font-semibold">--</span>
+                <span class="text-xs text-[var(--muted-foreground)]">BPM</span>
+              </div>
+              <div id="note-hr" class="text-xs text-[var(--muted-foreground)] truncate">Calibrating…</div>
+            </div>
+            <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3 space-y-1 min-w-0">
+              <div id="lbl-rr" class="text-xs text-[var(--muted-foreground)] truncate">Respiration</div>
+              <div class="flex items-baseline gap-1">
+                <span id="val-rr" class="mono text-2xl sm:text-3xl font-semibold">--</span>
+                <span class="text-xs text-[var(--muted-foreground)]">br/m</span>
+              </div>
+              <div id="note-rr" class="text-xs text-[var(--muted-foreground)] truncate">Calibrating…</div>
+            </div>
+            <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3 space-y-1 min-w-0">
+              <div id="lbl-sqi" class="text-xs text-[var(--muted-foreground)] truncate">Signal Quality</div>
+              <div class="flex items-baseline gap-1">
+                <span id="val-sqi" class="mono text-2xl sm:text-3xl font-semibold">--</span>
+                <span class="text-xs text-[var(--muted-foreground)]">/100</span>
+              </div>
+              <div id="note-conf" class="text-xs font-medium text-[var(--muted-foreground)] truncate">Waiting…</div>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span id="lbl-bvp" class="font-medium">Filtered Pulse Waveform (BVP · 0.7–3.0 Hz)</span>
+              <span id="meta-snr" class="mono text-[var(--muted-foreground)]">SNR: -- dB</span>
+            </div>
+            <div class="w-full h-28 rounded-lg bg-[var(--background)] border border-[var(--border)] overflow-hidden">
+              <canvas id="bvp-canvas" class="w-full h-full"></canvas>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1 text-xs">
+              <div class="space-y-1">
+                <div class="flex justify-between text-[var(--muted-foreground)]"><span id="lbl-q-snr">SNR</span><span id="val-q-snr" class="mono text-[var(--foreground)]">--</span></div>
+                <div class="h-1.5 rounded-full bg-[var(--background)] overflow-hidden"><div id="bar-q-snr" class="h-full rounded-full bg-[var(--primary)] transition-all" style="width:0%"></div></div>
+              </div>
+              <div class="space-y-1">
+                <div class="flex justify-between text-[var(--muted-foreground)]"><span id="lbl-q-light">Lighting</span><span id="val-q-light" class="mono text-[var(--foreground)]">--</span></div>
+                <div class="h-1.5 rounded-full bg-[var(--background)] overflow-hidden"><div id="bar-q-light" class="h-full rounded-full bg-[var(--success)] transition-all" style="width:0%"></div></div>
+              </div>
+              <div class="space-y-1">
+                <div class="flex justify-between text-[var(--muted-foreground)]"><span id="lbl-q-motion">Stability</span><span id="val-q-motion" class="mono text-[var(--foreground)]">--</span></div>
+                <div class="h-1.5 rounded-full bg-[var(--background)] overflow-hidden"><div id="bar-q-motion" class="h-full rounded-full bg-[var(--chart-2)] transition-all" style="width:0%"></div></div>
+              </div>
+              <div class="space-y-1">
+                <div class="flex justify-between text-[var(--muted-foreground)]"><span id="lbl-q-flicker">Anti-Flicker</span><span id="val-q-flicker" class="mono text-[var(--foreground)]">--</span></div>
+                <div class="h-1.5 rounded-full bg-[var(--background)] overflow-hidden"><div id="bar-q-flicker" class="h-full rounded-full bg-[var(--warning)] transition-all" style="width:0%"></div></div>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-dashed border-[var(--border)] text-xs text-[var(--muted-foreground)]">
+              <span id="lbl-hrv-title">HRV Trend (RMSSD / SDNN · gated ≥12s high-SQI)</span>
+              <span id="val-hrv" class="mono text-[var(--foreground)]">--</span>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3.5 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h2 id="lbl-triage-title" class="text-sm font-semibold">Pre-Consult Triage Card</h2>
+              <span id="triage-status-pill" class="pill px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)]">Pending scan</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <label class="space-y-1 block">
+                <span id="lbl-patient-id" class="text-[var(--muted-foreground)] block">Patient Ref ID</span>
+                <input id="input-patient-id" type="text" value="BD-TM-101" maxlength="40" class="mono w-full px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+              </label>
+              <label class="space-y-1 block">
+                <span id="lbl-age-group" class="text-[var(--muted-foreground)] block">Age Group</span>
+                <select id="input-age" class="w-full px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
+                  <option value="18-39" selected>Adult (18–39)</option>
+                  <option value="40-59">Adult (40–59)</option>
+                  <option value="60+">Senior (60+)</option>
+                </select>
+              </label>
+              <label class="space-y-1 block">
+                <span id="lbl-ref-ox" class="text-[var(--muted-foreground)] block">Oximeter BPM (Optional)</span>
+                <input id="input-ref-ox" type="number" min="35" max="200" placeholder="e.g. 74" class="mono w-full px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+              </label>
+            </div>
+            <div id="symptom-row" class="flex flex-wrap gap-1.5" role="group" aria-label="Optional symptoms">
+              <label class="sym-chip"><input type="checkbox" data-sym="fever" /><span id="sym-fever">Fever</span></label>
+              <label class="sym-chip"><input type="checkbox" data-sym="cough" /><span id="sym-cough">Cough</span></label>
+              <label class="sym-chip"><input type="checkbox" data-sym="breathless" /><span id="sym-breathless">Breathless</span></label>
+              <label class="sym-chip"><input type="checkbox" data-sym="dizziness" /><span id="sym-dizziness">Dizziness</span></label>
+              <label class="sym-chip"><input type="checkbox" data-sym="exertion" /><span id="sym-exertion">Recent walk</span></label>
+            </div>
+            <p id="triage-summary-text" class="text-xs text-[var(--muted-foreground)] leading-relaxed bg-[var(--background)] border border-[var(--border)] rounded-lg px-3 py-2">
+              Run a 30s check-in or save the current snapshot to generate a compact telemedicine JSON packet (&lt; 400 bytes, zero video).
+            </p>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-save-record" type="button" class="px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-90 cursor-pointer">Save to Offline Queue</button>
+              <button id="btn-copy-json" type="button" class="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs font-medium hover:opacity-80 cursor-pointer">Copy JSON Packet</button>
+              <button id="btn-copy-fhir" type="button" class="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs font-medium hover:opacity-80 cursor-pointer">Copy FHIR R4</button>
+              <span id="save-toast" class="text-xs text-success font-semibold hidden">Saved ✓</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SIGNAL LAB TAB -->
+    <section id="panel-lab" class="hidden space-y-4">
+      <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="lbl-fft-title" class="text-sm font-semibold">Live FFT Power Spectrum Comparison (42–180 BPM)</h2>
+            <p id="lbl-fft-desc" class="text-xs text-[var(--muted-foreground)]">POS, CHROM, and GREEN computed simultaneously on the exact same RGB buffer. Switch to “Head Motion” to see POS reject motion artifacts that fool raw GREEN.</p>
+          </div>
+          <div class="flex items-center gap-3 text-xs">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[var(--chart-1)] inline-block"></span>POS</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[var(--chart-2)] inline-block"></span>CHROM</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[var(--chart-4)] inline-block"></span>GREEN</span>
+          </div>
+        </div>
+        <div class="w-full h-56 rounded-lg bg-[var(--background)] border border-[var(--border)] overflow-hidden">
+          <canvas id="fft-canvas" class="w-full h-full"></canvas>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 overflow-x-auto">
+          <h3 id="lbl-compare-title" class="text-sm font-semibold mb-2.5">Algorithm Benchmark (Current Buffer)</h3>
+          <table class="w-full text-xs border-collapse min-w-[420px]">
+            <thead>
+              <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)] text-left">
+                <th id="th-algo" class="py-2 pr-2 font-medium">Algorithm</th>
+                <th id="th-hr" class="py-2 px-2 font-medium">HR (BPM)</th>
+                <th id="th-rr" class="py-2 px-2 font-medium">RR (br/m)</th>
+                <th id="th-snr" class="py-2 px-2 font-medium">SNR (dB)</th>
+                <th id="th-sqi" class="py-2 px-2 font-medium">SQI</th>
+                <th id="th-status" class="py-2 pl-2 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody id="compare-tbody" class="mono divide-y divide-[var(--border)]"></tbody>
+          </table>
+        </div>
+
+        <div class="lg:col-span-5 rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-2.5 text-xs">
+          <h3 id="lbl-diag-title" class="text-sm font-semibold">Imaging &amp; Environment Diagnostics</h3>
+          <div class="grid grid-cols-2 gap-2 mono">
+            <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"><span id="lbl-d-luma" class="font-sans text-[var(--muted-foreground)] block">Avg Luma (0–255)</span><strong id="diag-luma" class="text-base">--</strong></div>
+            <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"><span id="lbl-d-fps" class="font-sans text-[var(--muted-foreground)] block">Measured FPS</span><strong id="diag-fps" class="text-base">--</strong></div>
+            <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"><span id="lbl-d-motion" class="font-sans text-[var(--muted-foreground)] block">Motion Index</span><strong id="diag-motion" class="text-base">--</strong></div>
+            <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"><span id="lbl-d-flicker" class="font-sans text-[var(--muted-foreground)] block">50/100Hz Flicker</span><strong id="diag-flicker" class="text-base">--</strong></div>
+          </div>
+          <p id="lbl-flicker-note" class="text-[var(--muted-foreground)] leading-relaxed">Bangladesh AC mains run at <strong>50 Hz</strong>; full-wave LED bulbs ripple at 100 Hz, aliasing near 10 Hz at 30 fps. The SQI gate monitors that band continuously.</p>
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span id="lbl-rr-wave" class="font-medium">Differential Respiration Waveform (RIIV · 0.13–0.60 Hz)</span>
+          <span id="meta-rr-snr" class="mono text-[var(--muted-foreground)]">RR SNR: -- dB</span>
+        </div>
+        <div class="w-full h-24 rounded-lg bg-[var(--background)] border border-[var(--border)] overflow-hidden">
+          <canvas id="rr-canvas" class="w-full h-full"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- OFFLINE QUEUE TAB -->
+    <section id="panel-queue" class="hidden space-y-4">
+      <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <h2 id="lbl-queue-title" class="text-sm font-semibold">Offline Telemedicine Queue (Numeric Only)</h2>
+            <p id="lbl-queue-desc" class="text-xs text-[var(--muted-foreground)]">Built for low-bandwidth rural clinics. Zero video or images ever stored.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <button id="btn-seed-val" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] font-medium hover:opacity-80 cursor-pointer">Load Demo Validation</button>
+            <button id="btn-export-json" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] font-medium hover:opacity-80 cursor-pointer">Export JSON</button>
+            <button id="btn-export-csv" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] font-medium hover:opacity-80 cursor-pointer">Export CSV</button>
+            <button id="btn-mark-synced" type="button" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 cursor-pointer">Mark Synced</button>
+            <button id="btn-clear-queue" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--error)] text-error font-medium hover:opacity-80 cursor-pointer">Clear</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"><span id="lbl-st-total" class="text-[var(--muted-foreground)] block">Total Scans</span><strong id="stat-total" class="mono text-base">0</strong></div>
+          <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"><span id="lbl-st-pending" class="text-[var(--muted-foreground)] block">Pending Sync</span><strong id="stat-pending" class="mono text-base">0</strong></div>
+          <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"><span id="lbl-st-paired" class="text-[var(--muted-foreground)] block">Oximeter-Paired</span><strong id="stat-paired" class="mono text-base">0</strong></div>
+          <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"><span id="lbl-st-mae" class="text-[var(--muted-foreground)] block">MAE / RMSE</span><strong id="stat-mae" class="mono text-base">--</strong></div>
+        </div>
+
+        <div class="flex flex-wrap gap-1.5 text-xs">
+          <button data-filter="all" type="button" class="filter-btn active px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] font-medium cursor-pointer">All</button>
+          <button data-filter="pending" type="button" class="filter-btn px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] font-medium cursor-pointer">Pending</button>
+          <button data-filter="paired" type="button" class="filter-btn px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] font-medium cursor-pointer">Oximeter-Paired</button>
+          <button data-filter="review" type="button" class="filter-btn px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] font-medium cursor-pointer">Review / Retry</button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs border-collapse min-w-[640px]">
+            <thead>
+              <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)] text-left">
+                <th id="qth-time" class="py-2 pr-2 font-medium">Time</th>
+                <th id="qth-ref" class="py-2 px-2 font-medium">Patient Ref</th>
+                <th id="qth-hrrr" class="py-2 px-2 font-medium">HR / RR</th>
+                <th id="qth-ox" class="py-2 px-2 font-medium">Ref Ox</th>
+                <th id="qth-sqi" class="py-2 px-2 font-medium">SQI / Algo</th>
+                <th id="qth-flag" class="py-2 px-2 font-medium">Flag</th>
+                <th id="qth-sync" class="py-2 px-2 font-medium">Sync</th>
+                <th class="py-2 w-8"></th>
+              </tr>
+            </thead>
+            <tbody id="queue-tbody" class="divide-y divide-[var(--border)]"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 id="lbl-ba-title" class="text-sm font-semibold">Phase 2 Validation — Bland-Altman Agreement Plot (HR vs Oximeter)</h3>
+            <p id="lbl-ba-meta" class="text-xs text-[var(--muted-foreground)]">Add records with Reference Oximeter BPM (or click “Load Demo Validation”) to inspect Bias, 95% Limits of Agreement, and ±5 BPM accuracy.</p>
+          </div>
+          <span id="ba-within5" class="mono px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-semibold">--</span>
+        </div>
+        <div class="w-full h-48 rounded-lg bg-[var(--background)] border border-[var(--border)] overflow-hidden">
+          <canvas id="ba-canvas" class="w-full h-full"></canvas>
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <h3 id="lbl-payload-title" class="font-semibold">Telemedicine API Payload Preview (FHIR-Inspired JSON)</h3>
+          <span id="payload-bytes" class="mono text-[var(--muted-foreground)]">0 bytes</span>
+        </div>
+        <pre id="payload-preview" class="mono p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs overflow-x-auto leading-relaxed">{}</pre>
+      </div>
+    </section>
+
+    <footer class="pt-2 border-t border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+      <span id="footer-note">Screening aid only (not DGDA-approved medical diagnosis). Process locally · Never record or upload faces.</span>
+      <span class="mono">ShastoScan BD v2.0 · Edge DSP</span>
+    </footer>
+  </div>
+
+<script>
+/**
+ * Edge rPPG Digital Signal Processing Engine (v2.0)
+ * ------------------------------------------------
+ * Zero-dependency, on-device signal pipeline tailored for telemedicine
+ * pre-consult screening in Bangladesh:
+ *   - Uniform timestamp resampling (handles variable FPS on budget Android)
+ *   - Adaptive POS + CHROM Multi-Algorithm Fusion with disagreement safety gate
+ *   - Harmonic-doubling guard in FFT spectral peak selection
+ *   - Differential RIIV respiration extraction (with readiness gating >= 9s)
+ *   - Strictly gated resting HRV trend estimation (RMSSD & SDNN via parabolic IBIs)
+ *   - 50 Hz / 100 Hz Bangladesh AC mains LED flicker detection
+ *   - Inclusive skin-pixel presence gate (rejects empty / non-face frames)
+ *   - Transparent rule-based symptom-aware clinical triage engine
+ *   - HL7 FHIR R4 Bundle generator (LOINC 8867-4, 9279-1, 80404-7)
+ *   - SQI-weighted MAD-robust scan aggregation & Bland-Altman validation stats
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.RPPGDsp = factory();
+  }
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const HR_MIN_HZ = 0.70; // 42 BPM
+  const HR_MAX_HZ = 3.00; // 180 BPM
+  const RR_MIN_HZ = 0.13; // 7.8 breaths/min
+  const RR_MAX_HZ = 0.60; // 36 breaths/min
+
+  function mean(arr) {
+    if (!arr.length) return 0;
+    let s = 0;
+    for (let i = 0; i < arr.length; i++) s += arr[i];
+    return s / arr.length;
+  }
+
+  function median(arr) {
+    if (!arr.length) return 0;
+    const sorted = arr.slice().sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  }
+
+  function std(arr, mu) {
+    if (arr.length < 2) return 0;
+    const m = mu === undefined ? mean(arr) : mu;
+    let s = 0;
+    for (let i = 0; i < arr.length; i++) {
+      const d = arr[i] - m;
+      s += d * d;
+    }
+    return Math.sqrt(s / arr.length);
+  }
+
+  function weightedMedian(pairs) {
+    const valid = pairs.filter((p) => Number.isFinite(p.value) && p.weight > 0);
+    if (!valid.length) return null;
+    valid.sort((a, b) => a.value - b.value);
+    const totalW = valid.reduce((acc, p) => acc + p.weight, 0);
+    let cum = 0;
+    for (let i = 0; i < valid.length; i++) {
+      cum += valid[i].weight;
+      if (cum >= totalW * 0.5) return valid[i].value;
+    }
+    return valid[valid.length - 1].value;
+  }
+
+  function linearDetrend(arr) {
+    const n = arr.length;
+    if (n < 3) return arr.slice();
+    const xMean = (n - 1) / 2;
+    const yMean = mean(arr);
+    let num = 0;
+    let den = 0;
+    for (let i = 0; i < n; i++) {
+      const dx = i - xMean;
+      num += dx * (arr[i] - yMean);
+      den += dx * dx;
+    }
+    const slope = den > 1e-12 ? num / den : 0;
+    const intercept = yMean - slope * xMean;
+    const out = new Array(n);
+    for (let i = 0; i < n; i++) out[i] = arr[i] - (slope * i + intercept);
+    return out;
+  }
+
+  function applyHannWindow(arr) {
+    const n = arr.length;
+    const out = new Array(n);
+    if (n <= 1) return arr.slice();
+    for (let i = 0; i < n; i++) out[i] = arr[i] * 0.5 * (1 - Math.cos((2 * Math.PI * i) / (n - 1)));
+    return out;
+  }
+
+  function nextPow2(n) {
+    let p = 1;
+    while (p < n) p <<= 1;
+    return p;
+  }
+
+  function fft(re, im, inverse) {
+    const n = re.length;
+    let j = 0;
+    for (let i = 1; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) {
+        let tmp = re[i]; re[i] = re[j]; re[j] = tmp;
+        tmp = im[i]; im[i] = im[j]; im[j] = tmp;
+      }
+    }
+    const sign = inverse ? 1 : -1;
+    for (let len = 2; len <= n; len <<= 1) {
+      const ang = (sign * 2 * Math.PI) / len;
+      const wlenRe = Math.cos(ang);
+      const wlenIm = Math.sin(ang);
+      for (let i = 0; i < n; i += len) {
+        let wRe = 1;
+        let wIm = 0;
+        const half = len >> 1;
+        for (let k = 0; k < half; k++) {
+          const uRe = re[i + k];
+          const uIm = im[i + k];
+          const vRe = re[i + k + half] * wRe - im[i + k + half] * wIm;
+          const vIm = re[i + k + half] * wIm + im[i + k + half] * wRe;
+          re[i + k] = uRe + vRe;
+          im[i + k] = uIm + vIm;
+          re[i + k + half] = uRe - vRe;
+          im[i + k + half] = uIm - vIm;
+          const nextWRe = wRe * wlenRe - wIm * wlenIm;
+          wIm = wRe * wlenIm + wIm * wlenRe;
+          wRe = nextWRe;
+        }
+      }
+    }
+    if (inverse) {
+      for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
+    }
+  }
+
+  function bandpassFilter(signal, fs, fLow, fHigh, taperHz) {
+    const n = signal.length;
+    if (n < 8) return signal.slice();
+    const det = linearDetrend(signal);
+    const N = nextPow2(Math.max(n * 2, 256));
+    const re = new Float64Array(N);
+    const im = new Float64Array(N);
+    for (let i = 0; i < n; i++) re[i] = det[i];
+
+    fft(re, im, false);
+    const df = fs / N;
+    const taper = taperHz !== undefined ? taperHz : Math.max(0.08, (fHigh - fLow) * 0.12);
+
+    for (let k = 0; k < N; k++) {
+      const f = k <= N / 2 ? k * df : (N - k) * df;
+      let g = 1;
+      if (f < fLow - taper || f > fHigh + taper) g = 0;
+      else if (f < fLow) g = 0.5 * (1 - Math.cos(Math.PI * (f - (fLow - taper)) / taper));
+      else if (f > fHigh) g = 0.5 * (1 + Math.cos(Math.PI * (f - fHigh) / taper));
+      re[k] *= g;
+      im[k] *= g;
+    }
+
+    fft(re, im, true);
+    const out = new Array(n);
+    for (let i = 0; i < n; i++) out[i] = re[i];
+    return out;
+  }
+
+  function resampleSamples(samples, targetFs) {
+    if (samples.length < 16) return null;
+    const t0 = samples[0].t;
+    const tEnd = samples[samples.length - 1].t;
+    const durSec = (tEnd - t0) / 1000;
+    if (durSec < 4) return null;
+
+    const n = Math.floor(durSec * targetFs);
+    if (n < 32) return null;
+
+    const r = new Array(n);
+    const g = new Array(n);
+    const b = new Array(n);
+    const dtMs = 1000 / targetFs;
+
+    let srcIdx = 0;
+    for (let i = 0; i < n; i++) {
+      const targetT = t0 + i * dtMs;
+      while (srcIdx < samples.length - 2 && samples[srcIdx + 1].t < targetT) srcIdx++;
+      const s0 = samples[srcIdx];
+      const s1 = samples[Math.min(srcIdx + 1, samples.length - 1)];
+      const span = s1.t - s0.t;
+      const frac = span > 1e-6 ? Math.max(0, Math.min(1, (targetT - s0.t) / span)) : 0;
+      r[i] = s0.r + (s1.r - s0.r) * frac;
+      g[i] = s0.g + (s1.g - s0.g) * frac;
+      b[i] = s0.b + (s1.b - s0.b) * frac;
+    }
+
+    const intervals = [];
+    for (let i = 1; i < samples.length; i++) {
+      const d = samples[i].t - samples[i - 1].t;
+      if (d > 2 && d < 500) intervals.push(d);
+    }
+    const avgDt = intervals.length ? mean(intervals) : 33.3;
+    const measuredFps = 1000 / avgDt;
+    const jitterRatio = avgDt > 0 ? std(intervals, avgDt) / avgDt : 0;
+
+    return { r, g, b, fs: targetFs, durSec, measuredFps, jitterRatio };
+  }
+
+  function extractPOSWindow(r, g, b, start, len) {
+    let mR = 0, mG = 0, mB = 0;
+    for (let i = 0; i < len; i++) {
+      mR += r[start + i];
+      mG += g[start + i];
+      mB += b[start + i];
+    }
+    mR = mR / len || 1; mG = mG / len || 1; mB = mB / len || 1;
+    const s1 = new Array(len);
+    const s2 = new Array(len);
+    for (let i = 0; i < len; i++) {
+      const rn = r[start + i] / mR;
+      const gn = g[start + i] / mG;
+      const bn = b[start + i] / mB;
+      s1[i] = gn - bn;
+      s2[i] = gn + bn - 2 * rn;
+    }
+    const sd2 = std(s2);
+    const alpha = sd2 > 1e-8 ? std(s1) / sd2 : 0;
+    const h = new Array(len);
+    let mh = 0;
+    for (let i = 0; i < len; i++) { h[i] = s1[i] + alpha * s2[i]; mh += h[i]; }
+    mh /= len;
+    for (let i = 0; i < len; i++) h[i] -= mh;
+    return h;
+  }
+
+  function extractPOS(r, g, b, fs) {
+    const N = r.length;
+    const l = Math.max(16, Math.round(1.6 * fs));
+    if (N <= l) return extractPOSWindow(r, g, b, 0, N);
+    const H = new Float64Array(N);
+    const W = new Float64Array(N);
+    for (let t = 0; t <= N - l; t++) {
+      const seg = extractPOSWindow(r, g, b, t, l);
+      for (let k = 0; k < l; k++) { H[t + k] += seg[k]; W[t + k] += 1; }
+    }
+    const out = new Array(N);
+    for (let i = 0; i < N; i++) out[i] = W[i] > 0 ? H[i] / W[i] : 0;
+    return out;
+  }
+
+  function extractCHROM(r, g, b, fs) {
+    const N = r.length;
+    const l = Math.max(16, Math.round(1.6 * fs));
+    const H = new Float64Array(N);
+    const W = new Float64Array(N);
+    const winLen = Math.min(N, l);
+    const step = Math.max(1, Math.round(winLen * 0.5));
+    const starts = [];
+    for (let start = 0; start <= N - winLen; start += step) starts.push(start);
+    if (starts.length && starts[starts.length - 1] !== N - winLen) starts.push(N - winLen);
+
+    for (const start of starts) {
+      let mR = 0, mG = 0, mB = 0;
+      for (let i = 0; i < winLen; i++) {
+        mR += r[start + i]; mG += g[start + i]; mB += b[start + i];
+      }
+      mR = mR / winLen || 1; mG = mG / winLen || 1; mB = mB / winLen || 1;
+      const xs = new Array(winLen);
+      const ys = new Array(winLen);
+      for (let i = 0; i < winLen; i++) {
+        const rn = r[start + i] / mR;
+        const gn = g[start + i] / mG;
+        const bn = b[start + i] / mB;
+        xs[i] = 3 * rn - 2 * gn;
+        ys[i] = 1.5 * rn + gn - 1.5 * bn;
+      }
+      const xf = bandpassFilter(xs, fs, HR_MIN_HZ, HR_MAX_HZ, 0.12);
+      const yf = bandpassFilter(ys, fs, HR_MIN_HZ, HR_MAX_HZ, 0.12);
+      const sdy = std(yf);
+      const alpha = sdy > 1e-8 ? std(xf) / sdy : 0;
+      for (let i = 0; i < winLen; i++) {
+        const w = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (winLen - 1))) + 1e-4;
+        H[start + i] += w * (xf[i] - alpha * yf[i]);
+        W[start + i] += w;
+      }
+    }
+    const out = new Array(N);
+    for (let i = 0; i < N; i++) out[i] = W[i] > 0 ? H[i] / W[i] : 0;
+    return out;
+  }
+
+  function extractGREEN(g) {
+    const mg = mean(g) || 1;
+    return linearDetrend(g.map((v) => -(v / mg - 1)));
+  }
+
+  /**
+   * Zero-padded power spectrum with parabolic peak interpolation
+   * and optional harmonic-doubling guard (for cardiac HR band).
+   */
+  function estimateSpectrum(signal, fs, fMin, fMax, padSize, guardHarmonic) {
+    const N = padSize || Math.max(1024, nextPow2(signal.length * 4));
+    const windowed = applyHannWindow(linearDetrend(signal));
+    const re = new Float64Array(N);
+    const im = new Float64Array(N);
+    for (let i = 0; i < windowed.length; i++) re[i] = windowed[i];
+    fft(re, im, false);
+
+    const df = fs / N;
+    const half = Math.floor(N / 2);
+    const power = new Array(half);
+    for (let k = 0; k < half; k++) power[k] = re[k] * re[k] + im[k] * im[k];
+
+    const kMin = Math.max(1, Math.floor(fMin / df));
+    const kMax = Math.min(half - 2, Math.ceil(fMax / df));
+
+    let peakIdx = kMin;
+    let peakVal = -1;
+    for (let k = kMin; k <= kMax; k++) {
+      if (power[k] > peakVal) { peakVal = power[k]; peakIdx = k; }
+    }
+
+    // Harmonic-doubling guard: if peak is near 2x a strong fundamental in band, prefer fundamental
+    if (guardHarmonic) {
+      const halfHz = (peakIdx * df) / 2;
+      if (halfHz >= fMin + 0.05) {
+        const hkMin = Math.max(kMin, Math.floor((halfHz - 0.12) / df));
+        const hkMax = Math.min(kMax, Math.ceil((halfHz + 0.12) / df));
+        let subIdx = hkMin;
+        let subVal = -1;
+        for (let k = hkMin; k <= hkMax; k++) {
+          if (power[k] > subVal) { subVal = power[k]; subIdx = k; }
+        }
+        if (subVal >= peakVal * 0.38) {
+          peakIdx = subIdx;
+          peakVal = subVal;
+        }
+      }
+    }
+
+    const pL = power[peakIdx - 1] || 0;
+    const pC = power[peakIdx] || 0;
+    const pR = power[peakIdx + 1] || 0;
+    const denom = pL - 2 * pC + pR;
+    const delta = Math.abs(denom) > 1e-12 ? Math.max(-0.5, Math.min(0.5, 0.5 * (pL - pR) / denom)) : 0;
+    const peakHz = (peakIdx + delta) * df;
+
+    let sigPower = 0;
+    let noisePower = 0;
+    for (let k = kMin; k <= kMax; k++) {
+      const f = k * df;
+      const nearFund = Math.abs(f - peakHz) <= 0.14;
+      const nearHarm = Math.abs(f - 2 * peakHz) <= 0.16 && 2 * peakHz <= fMax;
+      if (nearFund || nearHarm) sigPower += power[k];
+      else noisePower += power[k];
+    }
+    const snrDb = noisePower > 1e-12 ? 10 * Math.log10(Math.max(1e-12, sigPower) / noisePower) : 20;
+
+    return { power, df, half, peakHz, bpm: peakHz * 60, snrDb, peakVal };
+  }
+
+  /**
+   * Strictly gated resting HRV (RMSSD & SDNN) using parabolic-interpolated
+   * systolic BVP peaks and outlier-rejected inter-beat intervals (IBIs).
+   */
+  function estimateHRV(bvp, fs, expectedHrBpm, confidence, measuredFps, durSec) {
+    const empty = { hrvReady: false, rmssdMs: null, sdnnMs: null, meanIbiMs: null, beatCount: 0 };
+    if (!bvp || bvp.length < Math.round(fs * 10) || !Number.isFinite(expectedHrBpm) || expectedHrBpm <= 0) {
+      return empty;
+    }
+
+    const expectedPeriodSamples = (60 / expectedHrBpm) * fs;
+    const minDist = Math.max(8, Math.round(expectedPeriodSamples * 0.62));
+    const ampStd = std(bvp);
+    const minHeight = ampStd * 0.35;
+
+    // Detect local maxima with sub-sample parabolic refinement
+    const peakTimesMs = [];
+    let lastPeakIdx = -minDist;
+    for (let i = 2; i < bvp.length - 2; i++) {
+      if (bvp[i] > bvp[i - 1] && bvp[i] >= bvp[i + 1] && bvp[i] > minHeight) {
+        if (i - lastPeakIdx < minDist) {
+          if (peakTimesMs.length && bvp[i] > bvp[lastPeakIdx]) {
+            const pL = bvp[i - 1], pC = bvp[i], pR = bvp[i + 1];
+            const den = pL - 2 * pC + pR;
+            const d = Math.abs(den) > 1e-12 ? Math.max(-0.5, Math.min(0.5, 0.5 * (pL - pR) / den)) : 0;
+            peakTimesMs[peakTimesMs.length - 1] = ((i + d) / fs) * 1000;
+            lastPeakIdx = i;
+          }
+          continue;
+        }
+        const pL = bvp[i - 1], pC = bvp[i], pR = bvp[i + 1];
+        const den = pL - 2 * pC + pR;
+        const d = Math.abs(den) > 1e-12 ? Math.max(-0.5, Math.min(0.5, 0.5 * (pL - pR) / den)) : 0;
+        peakTimesMs.push(((i + d) / fs) * 1000);
+        lastPeakIdx = i;
+      }
+    }
+
+    if (peakTimesMs.length < 6) return empty;
+    const rawIbis = [];
+    for (let i = 1; i < peakTimesMs.length; i++) {
+      const ibi = peakTimesMs[i] - peakTimesMs[i - 1];
+      if (ibi >= 330 && ibi <= 1500) rawIbis.push(ibi);
+    }
+    if (rawIbis.length < 5) return empty;
+
+    const medIbi = median(rawIbis);
+    const cleanIbis = rawIbis.filter((x) => Math.abs(x - medIbi) / medIbi <= 0.25);
+    if (cleanIbis.length < 8) {
+      return { hrvReady: false, rmssdMs: null, sdnnMs: null, meanIbiMs: Math.round(medIbi), beatCount: cleanIbis.length };
+    }
+
+    const sdnnMs = std(cleanIbis);
+    let sqDiffSum = 0;
+    for (let i = 1; i < cleanIbis.length; i++) {
+      const d = cleanIbis[i] - cleanIbis[i - 1];
+      sqDiffSum += d * d;
+    }
+    const rmssdMs = Math.sqrt(sqDiffSum / (cleanIbis.length - 1));
+    const hrvReady = confidence === 'high' && durSec >= 12.0 && measuredFps >= 24;
+
+    return {
+      hrvReady,
+      rmssdMs: hrvReady ? Math.round(Math.min(200, Math.max(5, rmssdMs))) : null,
+      sdnnMs: hrvReady ? Math.round(Math.min(220, Math.max(5, sdnnMs))) : null,
+      meanIbiMs: Math.round(mean(cleanIbis)),
+      beatCount: cleanIbis.length,
+    };
+  }
+
+  function estimateFlickerScore(r, g, b, fs) {
+    const N = Math.min(r.length, 300);
+    if (N < 60) return 0;
+    const lum = new Array(N);
+    const start = r.length - N;
+    for (let i = 0; i < N; i++) {
+      lum[i] = 0.299 * r[start + i] + 0.587 * g[start + i] + 0.114 * b[start + i];
+    }
+    const spec = estimateSpectrum(lum, fs, 0.5, Math.min(14.5, fs * 0.48), 512, false);
+    const kMin = Math.floor(4.5 / spec.df);
+    const kMax = Math.min(spec.half - 1, Math.ceil(13.5 / spec.df));
+    let hfPower = 0;
+    let basePower = 0;
+    for (let k = Math.floor(0.7 / spec.df); k <= Math.ceil(3.0 / spec.df); k++) basePower += spec.power[k] || 0;
+    for (let k = kMin; k <= kMax; k++) hfPower += spec.power[k] || 0;
+    const ratio = basePower > 1e-12 ? hfPower / basePower : 0;
+    return Math.max(0, Math.min(1, (ratio - 0.35) / 2.2));
+  }
+
+  function analyzeSingle(samples, algo, targetFs) {
+    const resampled = resampleSamples(samples, targetFs);
+    if (!resampled) {
+      return { ready: false, progress: Math.min(1, samples.length / (targetFs * 5)) };
+    }
+
+    const { r, g, b, fs, durSec, measuredFps, jitterRatio } = resampled;
+
+    let rawBvp;
+    if (algo === 'CHROM') rawBvp = extractCHROM(r, g, b, fs);
+    else if (algo === 'GREEN') rawBvp = extractGREEN(g);
+    else rawBvp = extractPOS(r, g, b, fs);
+
+    const bvp = bandpassFilter(rawBvp, fs, HR_MIN_HZ, HR_MAX_HZ, 0.14);
+    const hrSpec = estimateSpectrum(bvp, fs, HR_MIN_HZ, HR_MAX_HZ, 1024, true);
+
+    const mr = mean(r) || 1;
+    const mg = mean(g) || 1;
+    const mb = mean(b) || 1;
+    const riiv = g.map((v, i) => -(v / mg - 0.55 * (r[i] / mr) - 0.45 * (b[i] / mb)));
+    const respWave = bandpassFilter(riiv, fs, RR_MIN_HZ, RR_MAX_HZ, 0.05);
+    const rrSpec = estimateSpectrum(respWave, fs, RR_MIN_HZ, RR_MAX_HZ, 1024, false);
+    const rrReady = durSec >= 9.0;
+
+    const recentCount = Math.min(samples.length, Math.round(Math.max(10, measuredFps) * 8));
+    const recent = samples.slice(-recentCount);
+    const avgLuma = mean(recent.map((s) => (s.luma !== undefined ? s.luma : 0.299 * s.r + 0.587 * s.g + 0.114 * s.b)));
+    const avgMotion = mean(recent.map((s) => s.motion || 0));
+    const skinVals = recent.filter((s) => typeof s.skinRatio === 'number').map((s) => s.skinRatio);
+    const avgSkinRatio = skinVals.length ? mean(skinVals) : 1.0;
+    const flickerSeverity = estimateFlickerScore(r, g, b, fs);
+
+    const snrScore = Math.max(0, Math.min(100, ((hrSpec.snrDb + 4.5) / 13.5) * 100));
+    let lightScore = 100;
+    if (avgLuma < 55) lightScore = Math.max(8, (avgLuma / 55) * 60);
+    else if (avgLuma > 222) lightScore = Math.max(12, ((255 - avgLuma) / 33) * 70);
+    else if (avgLuma < 85) lightScore = 60 + ((avgLuma - 55) / 30) * 40;
+
+    const motionScore = Math.max(0, Math.min(100, (1 - Math.max(0, avgMotion - 0.06) / 0.5) * 100));
+    const fpsScore = Math.max(0, Math.min(100, (1 - Math.max(0, jitterRatio - 0.08) / 0.35) * 100));
+    const flickerScore = Math.max(0, Math.min(100, (1 - flickerSeverity) * 100));
+
+    let rawSqi =
+      snrScore * 0.42 +
+      lightScore * 0.20 +
+      motionScore * 0.20 +
+      (fpsScore * 0.4 + flickerScore * 0.6) * 0.18;
+
+    if (avgSkinRatio < 0.22) rawSqi = Math.min(rawSqi, 24);
+    else if (avgLuma < 55 || avgLuma > 225) rawSqi = Math.min(rawSqi, 58);
+    if (flickerSeverity > 0.65) rawSqi = Math.min(rawSqi, 62);
+    if (avgMotion > 0.36) rawSqi = Math.min(rawSqi, 64);
+
+    const sqi = Math.round(Math.max(0, Math.min(100, rawSqi)));
+
+    let confidence = 'retry';
+    if (avgSkinRatio >= 0.22 && sqi >= 68 && hrSpec.snrDb >= 1.0 && durSec >= 7) confidence = 'high';
+    else if (avgSkinRatio >= 0.22 && sqi >= 42 && durSec >= 5.5) confidence = 'medium';
+
+    let issue = 'ok';
+    if (avgSkinRatio < 0.22) issue = 'no_face';
+    else if (avgLuma < 55) issue = 'low_light';
+    else if (avgLuma > 225) issue = 'bright_light';
+    else if (avgMotion > 0.34) issue = 'motion';
+    else if (flickerSeverity > 0.55) issue = 'flicker';
+    else if (measuredFps < 18) issue = 'low_fps';
+    else if (confidence === 'retry') issue = 'weak_signal';
+
+    const hrv = estimateHRV(bvp, fs, hrSpec.bpm, confidence, measuredFps, durSec);
+
+    const tailLen = Math.min(bvp.length, Math.round(fs * 8));
+    const bvpTail = bvp.slice(-tailLen);
+    const bvpSd = std(bvpTail) || 1;
+    const normBvp = bvpTail.map((v) => Math.max(-3.5, Math.min(3.5, v / bvpSd)));
+    const respTail = respWave.slice(-Math.min(respWave.length, Math.round(fs * 12)));
+    const respSd = std(respTail) || 1;
+    const normResp = respTail.map((v) => Math.max(-3, Math.min(3, v / respSd)));
+
+    const spectrumBins = [];
+    const kMin = Math.floor(HR_MIN_HZ / hrSpec.df);
+    const kMax = Math.min(hrSpec.half - 1, Math.ceil(HR_MAX_HZ / hrSpec.df));
+    let maxP = 1e-12;
+    for (let k = kMin; k <= kMax; k++) if (hrSpec.power[k] > maxP) maxP = hrSpec.power[k];
+    for (let k = kMin; k <= kMax; k++) spectrumBins.push({ bpm: k * hrSpec.df * 60, mag: hrSpec.power[k] / maxP });
+
+    return {
+      ready: true,
+      rrReady,
+      algorithm: algo,
+      durSec,
+      measuredFps: Number(measuredFps.toFixed(1)),
+      hrBpm: Math.round(hrSpec.bpm),
+      hrBpmExact: Number(hrSpec.bpm.toFixed(1)),
+      rrBpm: Math.round(rrSpec.bpm),
+      rrBpmExact: Number(rrSpec.bpm.toFixed(1)),
+      snrDb: Number(hrSpec.snrDb.toFixed(1)),
+      rrSnrDb: Number(rrSpec.snrDb.toFixed(1)),
+      sqi,
+      confidence,
+      issue,
+      avgLuma: Math.round(avgLuma),
+      avgMotion: Number(avgMotion.toFixed(2)),
+      avgSkinRatio: Number(avgSkinRatio.toFixed(2)),
+      flickerSeverity: Number(flickerSeverity.toFixed(2)),
+      lastPulse: Number((normBvp[normBvp.length - 1] || 0).toFixed(2)),
+      hrv,
+      normBvp,
+      normResp,
+      spectrumBins,
+      components: {
+        snr: Math.round(snrScore),
+        light: Math.round(lightScore),
+        motion: Math.round(motionScore),
+        flicker: Math.round(flickerScore),
+        fps: Math.round(fpsScore),
+      },
+    };
+  }
+
+  /**
+   * Adaptive POS + CHROM consensus fusion.
+   * Uses SNR weighting when both agree, and downgrades on strong disagreement.
+   */
+  function analyzeFusion(samples, targetFs, precomputed) {
+    const pos = (precomputed && precomputed.POS) || analyzeSingle(samples, 'POS', targetFs);
+    if (!pos.ready) return pos;
+    const chrom = (precomputed && precomputed.CHROM) || analyzeSingle(samples, 'CHROM', targetFs);
+
+    const diff = Math.abs(pos.hrBpmExact - chrom.hrBpmExact);
+    const wPos = Math.pow(10, Math.max(-6, pos.snrDb) / 10);
+    const wChr = Math.pow(10, Math.max(-6, chrom.snrDb) / 10);
+    const primary = pos.snrDb >= chrom.snrDb ? pos : chrom;
+
+    let hrExact = primary.hrBpmExact;
+    let sqi = primary.sqi;
+    let confidence = primary.confidence;
+    let issue = primary.issue;
+    let fusionState = 'best_snr';
+
+    if (diff <= 5.0) {
+      hrExact = (pos.hrBpmExact * wPos + chrom.hrBpmExact * wChr) / (wPos + wChr);
+      fusionState = 'consensus';
+      if (primary.issue === 'ok') sqi = Math.min(100, Math.round(Math.max(pos.sqi, chrom.sqi) + 3));
+    } else if (diff <= 12.0) {
+      hrExact = primary.hrBpmExact;
+      fusionState = 'best_snr';
+      sqi = Math.max(0, primary.sqi - 6);
+    } else {
+      fusionState = 'disagreement';
+      sqi = Math.min(primary.sqi, 48);
+      if (issue === 'ok') issue = 'disagreement';
+      confidence = primary.snrDb >= 2.0 ? 'medium' : 'retry';
+    }
+
+    // Re-apply physical safety caps so fusion bonus never overrides darkness/no_face
+    if (primary.avgSkinRatio < 0.22) { sqi = Math.min(sqi, 24); confidence = 'retry'; issue = 'no_face'; }
+    else if (primary.avgLuma < 55 || primary.avgLuma > 225) { sqi = Math.min(sqi, 58); if (confidence === 'high') confidence = 'medium'; }
+    if (primary.flickerSeverity > 0.65) { sqi = Math.min(sqi, 62); if (confidence === 'high') confidence = 'medium'; }
+    if (primary.avgMotion > 0.36) { sqi = Math.min(sqi, 64); if (confidence === 'high') confidence = 'medium'; }
+
+    if (fusionState !== 'disagreement') {
+      if (primary.avgSkinRatio >= 0.22 && sqi >= 68 && primary.snrDb >= 1.0 && primary.durSec >= 7) confidence = 'high';
+      else if (primary.avgSkinRatio >= 0.22 && sqi >= 42 && primary.durSec >= 5.5) confidence = 'medium';
+      else confidence = 'retry';
+    }
+
+    const bestSnr = Number(Math.max(pos.snrDb, chrom.snrDb).toFixed(1));
+    return Object.assign({}, primary, {
+      algorithm: 'FUSION',
+      fusionState,
+      fusionAgreementBpm: Number(diff.toFixed(1)),
+      selectedBranch: primary.algorithm,
+      hrBpm: Math.round(hrExact),
+      hrBpmExact: Number(hrExact.toFixed(1)),
+      snrDb: bestSnr,
+      sqi,
+      confidence,
+      issue,
+    });
+  }
+
+  function analyze(samples, options) {
+    const opts = options || {};
+    const algo = (opts.algorithm || 'FUSION').toUpperCase();
+    const targetFs = opts.fs || 30;
+    if (algo === 'FUSION' || algo === 'AUTO') {
+      return analyzeFusion(samples, targetFs, opts.precomputed);
+    }
+    return analyzeSingle(samples, algo, targetFs);
+  }
+
+  /**
+   * Auditable WHO/CHW-inspired clinical triage priority combining vitals + symptom context.
+   */
+  function evaluateTriage(res, symptoms) {
+    const sym = symptoms || {};
+    if (!res || !res.ready || res.confidence === 'retry') {
+      return { level: 'RETRY', tone: 'warning', reasons: ['low_sqi'] };
+    }
+
+    const reasons = [];
+    const hr = res.hrBpm;
+    const rr = res.rrReady ? res.rrBpm : null;
+
+    const severeHr = hr >= 120 || hr < 50;
+    const modHr = (hr > 100 && hr < 120) || (hr >= 50 && hr < 55);
+    const severeRr = rr !== null && (rr >= 25 || rr < 10);
+    const modRr = rr !== null && ((rr > 20 && rr < 25) || (rr >= 10 && rr < 12));
+
+    if (sym.breathless && (severeRr || modRr || severeHr || modHr)) {
+      reasons.push('breathless_with_vitals');
+      return { level: 'URGENT', tone: 'error', reasons };
+    }
+    if (sym.dizziness && (severeHr || hr < 55)) {
+      reasons.push('dizziness_with_hr');
+      return { level: 'URGENT', tone: 'error', reasons };
+    }
+    if (severeHr) reasons.push('hr_marked');
+    if (severeRr) reasons.push('rr_marked');
+    if (severeHr || severeRr) {
+      return { level: sym.exertion && !sym.breathless && !sym.dizziness ? 'FOLLOW_UP' : 'URGENT', tone: sym.exertion && !sym.breathless && !sym.dizziness ? 'warning' : 'error', reasons: sym.exertion ? [...reasons, 'post_exertion'] : reasons };
+    }
+
+    if (modHr) reasons.push('hr_elevated');
+    if (modRr) reasons.push('rr_elevated');
+    if (sym.fever && modHr) reasons.push('fever_tachycardia');
+    if (sym.breathless) reasons.push('breathless_reported');
+    if (sym.dizziness) reasons.push('dizziness_reported');
+    if (sym.cough && modRr) reasons.push('cough_fast_rr');
+    if (res.issue === 'disagreement') reasons.push('algo_disagreement');
+
+    if (reasons.length > 0) {
+      return { level: 'FOLLOW_UP', tone: 'warning', reasons };
+    }
+    return { level: 'ROUTINE', tone: 'success', reasons: ['typical_range'] };
+  }
+
+  /**
+   * Build HL7 FHIR R4 Bundle JSON with LOINC-coded Vital Signs Observations.
+   */
+  function buildFhirBundle(record) {
+    const entries = [];
+    const baseSubj = { display: record.patient_ref || 'Anonymous Patient' };
+    const ts = record.timestamp || new Date().toISOString();
+
+    const makeObs = (idSuffix, loincCode, display, value, unit, ucumCode) => ({
+      fullUrl: `urn:uuid:${record.id}-${idSuffix}`,
+      resource: {
+        resourceType: 'Observation',
+        id: `${record.id}-${idSuffix}`,
+        status: 'preliminary',
+        category: [{ coding: [{ system: 'http://terminology.hl7.org/CodeSystem/observation-category', code: 'vital-signs', display: 'Vital Signs' }] }],
+        code: { coding: [{ system: 'http://loinc.org', code: loincCode, display }], text: display },
+        subject: baseSubj,
+        effectiveDateTime: ts,
+        valueQuantity: { value, unit, system: 'http://unitsofmeasure.org', code: ucumCode },
+        method: { text: `On-device rPPG (${record.algorithm}) — non-diagnostic screening` },
+        note: [{ text: `SQI ${record.vitals.sqi}/100 (${record.vitals.confidence}), triage=${record.triage_flag}, raw_video_stored=false` }],
+      },
+    });
+
+    if (typeof record.vitals.hr_bpm === 'number') {
+      entries.push(makeObs('hr', '8867-4', 'Heart rate', record.vitals.hr_bpm, 'beats/minute', '/min'));
+    }
+    if (typeof record.vitals.rr_bpm === 'number') {
+      entries.push(makeObs('rr', '9279-1', 'Respiratory rate', record.vitals.rr_bpm, 'breaths/minute', '/min'));
+    }
+    if (record.vitals.hrv_rmssd_ms !== null && record.vitals.hrv_rmssd_ms !== undefined) {
+      entries.push(makeObs('hrv', '80404-7', 'R-R interval.standard deviation / RMSSD trend', record.vitals.hrv_rmssd_ms, 'ms', 'ms'));
+    }
+
+    return {
+      resourceType: 'Bundle',
+      type: 'collection',
+      timestamp: ts,
+      meta: { tag: [{ system: 'urn:shastoscan:bd', code: 'on-device-rppg-v2' }] },
+      entry: entries,
+    };
+  }
+
+  /**
+   * SQI-weighted MAD-robust scan aggregation across 30s/45s timed check-in.
+   */
+  function aggregateScan(snapshots, fallback) {
+    const valid = (snapshots || []).filter((s) => s && s.ready && s.confidence !== 'retry');
+    if (!valid.length) return fallback || null;
+
+    const hrMed = weightedMedian(valid.map((s) => ({ value: s.hrBpmExact, weight: Math.max(1, s.sqi) })));
+    const rrValid = valid.filter((s) => s.rrReady);
+    const rrMed = rrValid.length
+      ? weightedMedian(rrValid.map((s) => ({ value: s.rrBpmExact, weight: Math.max(1, s.sqi) })))
+      : (fallback ? fallback.rrBpmExact : null);
+
+    const hrvValid = valid.filter((s) => s.hrv && s.hrv.hrvReady && s.hrv.rmssdMs !== null);
+    const rmssdMed = hrvValid.length
+      ? Math.round(weightedMedian(hrvValid.map((s) => ({ value: s.hrv.rmssdMs, weight: Math.max(1, s.sqi) }))))
+      : null;
+    const sdnnMed = hrvValid.length
+      ? Math.round(weightedMedian(hrvValid.map((s) => ({ value: s.hrv.sdnnMs, weight: Math.max(1, s.sqi) }))))
+      : null;
+
+    const absDevs = valid.map((s) => Math.abs(s.hrBpmExact - hrMed)).sort((a, b) => a - b);
+    const mad = absDevs.length ? absDevs[Math.floor(absDevs.length / 2)] : 0;
+    const hrSpread = 1.4826 * mad;
+    const avgSqi = Math.round(mean(valid.map((s) => s.sqi)));
+    const avgSnr = Number(mean(valid.map((s) => s.snrDb)).toFixed(1));
+    const base = fallback || valid[valid.length - 1];
+    const coveragePct = Math.round((valid.length / Math.max(1, (snapshots || []).length)) * 100);
+
+    let confidence = 'medium';
+    if (avgSqi >= 68 && avgSnr >= 1.0 && hrSpread <= 4.5 && coveragePct >= 65) confidence = 'high';
+    else if (avgSqi < 42 || coveragePct < 35) confidence = 'retry';
+
+    return Object.assign({}, base, {
+      hrBpm: Math.round(hrMed),
+      hrBpmExact: Number(hrMed.toFixed(1)),
+      rrBpm: rrMed !== null ? Math.round(rrMed) : base.rrBpm,
+      rrBpmExact: rrMed !== null ? Number(rrMed.toFixed(1)) : base.rrBpmExact,
+      rrReady: rrValid.length > 0 || base.rrReady,
+      hrv: hrvValid.length
+        ? Object.assign({}, base.hrv, { hrvReady: true, rmssdMs: rmssdMed, sdnnMs: sdnnMed })
+        : base.hrv,
+      sqi: avgSqi,
+      snrDb: avgSnr,
+      confidence,
+      aggregated: true,
+      windowsUsed: valid.length,
+      windowsTotal: (snapshots || []).length,
+      coveragePct,
+      hrJitterBpm: Number(hrSpread.toFixed(1)),
+    });
+  }
+
+  function computeValidationStats(records) {
+    const paired = (records || []).filter(
+      (r) =>
+        r &&
+        r.vitals &&
+        typeof r.vitals.hr_bpm === 'number' &&
+        r.validation &&
+        typeof r.validation.ref_oximeter_bpm === 'number'
+    );
+    if (!paired.length) {
+      return { count: 0, mae: null, rmse: null, bias: null, loaLow: null, loaHigh: null, within5Pct: null, points: [] };
+    }
+    const diffs = paired.map((r) => r.vitals.hr_bpm - r.validation.ref_oximeter_bpm);
+    const absErrs = diffs.map((d) => Math.abs(d));
+    const mae = mean(absErrs);
+    const rmse = Math.sqrt(mean(diffs.map((d) => d * d)));
+    const bias = mean(diffs);
+    const sdDiff = std(diffs, bias);
+    const within5 = (absErrs.filter((e) => e <= 5).length / paired.length) * 100;
+    const points = paired.map((r, i) => ({
+      avg: (r.vitals.hr_bpm + r.validation.ref_oximeter_bpm) / 2,
+      diff: diffs[i],
+      ref: r.validation.ref_oximeter_bpm,
+      est: r.vitals.hr_bpm,
+      id: r.patient_ref || r.id,
+    }));
+    return {
+      count: paired.length,
+      mae: Number(mae.toFixed(2)),
+      rmse: Number(rmse.toFixed(2)),
+      bias: Number(bias.toFixed(2)),
+      loaLow: Number((bias - 1.96 * sdDiff).toFixed(2)),
+      loaHigh: Number((bias + 1.96 * sdDiff).toFixed(2)),
+      within5Pct: Math.round(within5),
+      points,
+    };
+  }
+
+  function createSimulator(initialOpts) {
+    const state = Object.assign(
+      { hrBpm: 74, rrBpm: 15, skinTone: 'medium', scenario: 'daylight', t: 0, phaseHr: 0, phaseRr: 0, seed: 1337 },
+      initialOpts || {}
+    );
+    function rand() { state.seed = (state.seed * 1664525 + 1013904223) >>> 0; return state.seed / 4294967296 - 0.5; }
+    const SKIN_BASE = {
+      fair: { r: 205, g: 162, b: 140, amp: 1.0 },
+      medium: { r: 170, g: 122, b: 92, amp: 0.72 },
+      deep: { r: 122, g: 82, b: 60, amp: 0.48 },
+    };
+    function step(dtMs) {
+      state.t += dtMs;
+      const tSec = state.t / 1000;
+      const skin = SKIN_BASE[state.skinTone] || SKIN_BASE.medium;
+      const targetHr = state.scenario === 'postwalk' ? 112 : state.scenario === 'motion' ? 78 : state.hrBpm;
+      const targetRr = state.scenario === 'postwalk' ? 23 : state.scenario === 'motion' ? 16 : state.rrBpm;
+
+      state.phaseRr += (2 * Math.PI * (targetRr / 60)) * (dtMs ? dtMs / 1000 : 1 / 30);
+      const rsaMod = 3.2 * Math.sin(state.phaseRr);
+      const instHr = targetHr + rsaMod + 0.7 * Math.sin(2 * Math.PI * 0.08 * tSec);
+      state.phaseHr += (2 * Math.PI * (instHr / 60)) * (dtMs ? dtMs / 1000 : 1 / 30);
+
+      const p = state.phaseHr;
+      const bvpShape = -0.78 * Math.cos(p) - 0.26 * Math.cos(2 * p - 0.65) - 0.08 * Math.cos(3 * p - 1.1);
+      const respWave = Math.sin(state.phaseRr);
+      const ampMod = 1 + 0.14 * respWave;
+
+      let lumScale = 1.0, flicker = 0, motion = 0.03 + Math.abs(rand()) * 0.03, motionShift = 0, sensorNoise = 0.16;
+      if (state.scenario === 'flicker') {
+        lumScale = 0.42;
+        flicker = 8.5 * Math.sin(2 * Math.PI * 10.0 * tSec + 0.4) + 3.0 * Math.sin(2 * Math.PI * 5.0 * tSec);
+        sensorNoise = 0.55;
+      } else if (state.scenario === 'motion') {
+        lumScale = 0.92;
+        const burst = 0.5 + 0.5 * Math.sin(2 * Math.PI * 0.35 * tSec);
+        motion = 0.18 + burst * 0.38;
+        motionShift = (2.6 * Math.sin(2 * Math.PI * 1.48 * tSec) + 2.0 * Math.sin(2 * Math.PI * 0.9 * tSec)) * (0.5 + burst);
+        sensorNoise = 0.38;
+      } else if (state.scenario === 'postwalk') {
+        lumScale = 0.95;
+        motion = 0.08 + Math.abs(rand()) * 0.05;
+      }
+
+      const pulseBase = 0.95 * skin.amp * lumScale * ampMod * bvpShape;
+      const respBase = 0.72 * skin.amp * lumScale * respWave;
+      const rVal = Math.max(5, Math.min(252, skin.r * lumScale + pulseBase * 0.38 + respBase * 0.55 + flicker + motionShift * 1.05 + rand() * sensorNoise * 2));
+      const gVal = Math.max(5, Math.min(252, skin.g * lumScale + pulseBase * 1.35 + respBase * 1.15 + flicker + motionShift * 0.95 + rand() * sensorNoise * 2));
+      const bVal = Math.max(5, Math.min(252, skin.b * lumScale + pulseBase * 0.58 + respBase * 0.65 + flicker + motionShift * 0.98 + rand() * sensorNoise * 2));
+      return { t: state.t, r: rVal, g: gVal, b: bVal, luma: 0.299 * rVal + 0.587 * gVal + 0.114 * bVal, motion, skinRatio: 0.94 };
+    }
+    return { state, step };
+  }
+
+  return {
+    HR_MIN_HZ,
+    HR_MAX_HZ,
+    RR_MIN_HZ,
+    RR_MAX_HZ,
+    analyze,
+    analyzeFusion,
+    evaluateTriage,
+    buildFhirBundle,
+    aggregateScan,
+    computeValidationStats,
+    createSimulator,
+    extractPOS,
+    extractCHROM,
+    extractGREEN,
+    bandpassFilter,
+    estimateSpectrum,
+    estimateHRV,
+  };
+});
+
+/**
+ * ShastoScan BD v1.1 — On-Device rPPG Telemedicine Pre-Consult Controller
+ * ----------------------------------------------------------------------
+ * Key fixes & enhancements:
+ *   - Mirrored aspect-ratio-matched cover-crop sampling (fixes 16:9 ROI drift)
+ *   - Optional native FaceDetector API tracking (EMA-smoothed) on Android Chrome
+ *   - Inclusive YCbCr skin-ratio gate (`no_face` rejection)
+ *   - SQI-weighted median scan aggregation across 30s/45s check-in window
+ *   - Respiration readiness gating (`rrReady` >= 9s)
+ *   - Full EN / বাংলা localization across every tab, option, table, and alert
+ *   - Offline queue filtering, per-row delete, CSV escaping, clipboard fallback
+ *   - Phase 2 Bland-Altman validation plot (MAE, RMSE, Bias, 95% LoA, ±5 BPM %)
+ *   - Resize redraw & tab-visibility timing guard
+ */
+(function () {
+  'use strict';
+
+    const I18N = {
+    en: {
+      title: 'ShastoScan BD',
+      subtitle: 'On-device rPPG pre-consult screening · Bangladesh telemedicine',
+      voiceOn: 'Voice: On',
+      voiceOff: 'Voice: Off',
+      consentBtn: 'I Understand',
+      consentHtml: '<strong>100% On-Device &amp; Non-Diagnostic:</strong> Video frames stay in device RAM and are never uploaded or stored. Results are a pre-consult screening aid only — confirm abnormal readings with a clinician or pulse oximeter.',
+      tabScan: 'Pre-Consult Scan',
+      tabLab: 'Signal Lab (POS vs CHROM)',
+      tabQueue: 'Offline Queue',
+      srcSim: 'Demo Sim',
+      srcCam: 'Live Camera',
+      lblAlgo: 'Algorithm',
+      algoFusion: 'FUSION (Auto: POS+CHROM)',
+      algoPos: 'POS',
+      algoChrom: 'CHROM',
+      algoGreen: 'GREEN (Baseline)',
+      btnStart: (s) => `Start ${s}s Check-In`,
+      btnCancel: 'Stop Scan',
+      btnReset: 'Reset',
+      lblScenario: 'Test Scenario (Bangladesh Real-World)',
+      scDaylight: 'Daylight', scPostwalk: 'Post-Walk', scMotion: 'Head Motion', scFlicker: '50Hz Flicker',
+      toneFair: 'Tone: Fair', toneMed: 'Tone: Medium (South Asian)', toneDeep: 'Tone: Deep Brown',
+      lblHr: 'Heart Rate', lblRr: 'Respiration', lblSqi: 'Signal Quality',
+      lblBvp: 'Filtered Pulse Waveform (BVP · 0.7–3.0 Hz)',
+      lblQSnr: 'SNR', lblQLight: 'Lighting', lblQMotion: 'Stability', lblQFlicker: 'Anti-Flicker',
+      lblHrvTitle: 'HRV Trend (RMSSD / SDNN · gated ≥12s high-SQI)',
+      hrvGated: 'Need ≥12s high-SQI',
+      lblTriage: 'Pre-Consult Triage Card',
+      lblPatientId: 'Patient Ref ID', lblAge: 'Age Group', lblRefOx: 'Oximeter BPM (Optional)',
+      age1: 'Adult (18–39)', age2: 'Adult (40–59)', age3: 'Senior (60+)',
+      symFever: 'Fever', symCough: 'Cough', symBreathless: 'Breathless', symDizziness: 'Dizziness', symExertion: 'Recent walk',
+      triageLevels: { ROUTINE: 'Routine Range', FOLLOW_UP: 'Follow-Up Advised', URGENT: 'Urgent Referral', RETRY: 'Retry Needed' },
+      triageReasons: {
+        typical_range: 'Typical adult resting vitals',
+        low_sqi: 'Signal quality too low to classify',
+        breathless_with_vitals: 'Breathlessness with abnormal HR/RR',
+        dizziness_with_hr: 'Dizziness with low/marked HR',
+        hr_marked: 'Markedly abnormal HR',
+        rr_marked: 'Markedly abnormal RR',
+        post_exertion: 'Recent exertion noted — recheck at rest',
+        hr_elevated: 'Resting HR outside 55–100 BPM',
+        rr_elevated: 'RR outside 12–20 br/m',
+        fever_tachycardia: 'Fever with elevated HR',
+        breathless_reported: 'Breathlessness reported',
+        dizziness_reported: 'Dizziness reported',
+        cough_fast_rr: 'Cough with elevated RR',
+        algo_disagreement: 'POS & CHROM diverged — hold steady & recheck',
+      },
+      btnSave: 'Save to Offline Queue', btnCopy: 'Copy JSON Packet', btnCopyFhir: 'Copy FHIR R4',
+      copiedOk: 'Copied ✓', copyFail: 'Copy blocked',
+      savedOk: 'Saved ✓',
+      confHigh: 'High Confidence', confMedium: 'Medium Confidence', confRetry: 'Retry Recommended',
+      hrNormal: 'Typical resting range', hrHigh: 'Elevated — review', hrLow: 'Below typical range',
+      rrNormal: 'Typical adult range', rrHigh: 'Fast breathing — review', rrLow: 'Slow breathing — review',
+      rrCalib: 'Collecting breaths…',
+      calibrating: 'Calibrating…', waiting: 'Waiting…',
+      monitoring: 'Monitoring', locked: 'Scan Locked', leftSec: (n) => `${n}s left`,
+      pendingScan: 'Pending scan',
+      // Signal Lab
+      fftTitle: 'Live FFT Power Spectrum Comparison (42–180 BPM)',
+      fftDesc: 'POS, CHROM, and GREEN computed simultaneously on the exact same RGB buffer. Switch to “Head Motion” to see POS reject motion artifacts that fool raw GREEN.',
+      compareTitle: 'Algorithm Benchmark (Current Buffer)',
+      thAlgo: 'Algorithm', thHr: 'HR (BPM)', thRr: 'RR (br/m)', thSnr: 'SNR (dB)', thSqi: 'SQI', thStatus: 'Status',
+      diagTitle: 'Imaging & Environment Diagnostics',
+      dLuma: 'Avg Luma (0–255)', dFps: 'Measured FPS', dMotion: 'Motion Index', dFlicker: '50/100Hz Flicker',
+      flickerNote: 'Bangladesh AC mains run at <strong>50 Hz</strong>; full-wave LED bulbs ripple at 100 Hz, aliasing near 10 Hz at 30 fps. The SQI gate monitors that band continuously.',
+      rrWaveTitle: 'Differential Respiration Waveform (RIIV · 0.13–0.60 Hz)',
+      // Queue
+      queueTitle: 'Offline Telemedicine Queue (Numeric Only)',
+      queueDesc: 'Built for low-bandwidth rural clinics. Zero video or images ever stored.',
+      btnSeedVal: 'Load Demo Validation', btnExportJson: 'Export JSON', btnExportCsv: 'Export CSV',
+      btnMarkSynced: 'Mark Synced', btnClear: 'Clear',
+      stTotal: 'Total Scans', stPending: 'Pending Sync', stPaired: 'Oximeter-Paired', stMae: 'MAE / RMSE',
+      fAll: 'All', fPending: 'Pending', fPaired: 'Oximeter-Paired', fReview: 'Review / Retry',
+      qthTime: 'Time', qthRef: 'Patient Ref', qthHrrr: 'HR / RR', qthOx: 'Ref Ox', qthSqi: 'SQI / Algo', qthFlag: 'Flag', qthSync: 'Sync',
+      emptyQueue: 'No matching triage packets. Save a scan or load demo validation data.',
+      baTitle: 'Phase 2 Validation — Bland-Altman Agreement Plot (HR vs Oximeter)',
+      baEmpty: 'Add records with Reference Oximeter BPM (or click “Load Demo Validation”) to inspect Bias, 95% Limits of Agreement, and ±5 BPM accuracy.',
+      payloadTitle: 'Telemedicine API Payload Preview (FHIR-Inspired JSON)',
+      footer: 'Screening aid only (not DGDA-approved medical diagnosis). Process locally · Never record or upload faces.',
+      camUnavailable: 'Camera API requires HTTPS (or localhost) in Chrome/Android. Use Demo Sim mode to test without a camera.',
+      camDenied: (name) => `Camera access unavailable (${name}). Returning to Demo Sim mode so you can keep testing.`,
+      coach: {
+        calibrating: 'Collecting initial 5s signal buffer — hold still…',
+        ok: 'Signal clear — keep face inside the oval and breathe naturally.',
+        no_face: 'No face skin detected in the oval — center your face facing the camera.',
+        low_light: 'Low light detected — move closer to a window or brighter lamp.',
+        bright_light: 'Too bright / glare detected — avoid direct harsh sunlight.',
+        motion: 'Movement detected — hold your head steady and avoid talking.',
+        flicker: '50 Hz indoor LED flicker detected — shift toward natural window light.',
+        low_fps: 'Low camera frame rate — close background apps for smoother capture.',
+        disagreement: 'POS & CHROM disagree (>12 BPM) — hold still and improve lighting.',
+        weak_signal: 'Weak pulse signal — adjust angle, lighting, and hold still.',
+        done: 'Check-in complete — review aggregated triage card and save to queue.',
+      },
+      voiceStart: 'Starting scan. Please face the light, stay still, and do not speak.',
+      voiceDone: 'Scan complete. Please review your pre-consult screening result.',
+      voiceOnMsg: 'Voice guide enabled.',
+    },
+    bn: {
+      title: 'স্বাস্থ্যস্ক্যান বিডি',
+      subtitle: 'অন-ডিভাইস rPPG প্রি-কনসাল্ট স্ক্রিনিং · বাংলাদেশ টেলিমেডিসিন',
+      voiceOn: 'ভয়েস: চালু',
+      voiceOff: 'ভয়েস: বন্ধ',
+      consentBtn: 'বুঝেছি',
+      consentHtml: '<strong>১০০% অন-ডিভাইস ও প্রাথমিক স্ক্রিনিং:</strong> ভিডিও ফ্রেম শুধু আপনার ডিভাইসের RAM-এ প্রসেস হয়—কোথাও আপলোড বা সংরক্ষণ করা হয় না। এটি রোগ নির্ণয়ের বিকল্প নয়; অস্বাভাবিক রিডিং হলে চিকিৎসক বা পালস অক্সিমিটারে নিশ্চিত করুন।',
+      tabScan: 'প্রি-কনসাল্ট স্ক্যান',
+      tabLab: 'সিগন্যাল ল্যাব',
+      tabQueue: 'অফলাইন কিউ',
+      srcSim: 'ডেমো সিমুলেশন',
+      srcCam: 'লাইভ ক্যামেরা',
+      lblAlgo: 'অ্যালগরিদম',
+      algoFusion: 'FUSION (অটো: POS+CHROM)',
+      algoPos: 'POS',
+      algoChrom: 'CHROM',
+      algoGreen: 'GREEN (বেসলাইন)',
+      btnStart: (s) => `${s} সেকেন্ড স্ক্যান শুরু`,
+      btnCancel: 'স্ক্যান বন্ধ করুন',
+      btnReset: 'রিসেট',
+      lblScenario: 'বাংলাদেশের বাস্তব পরিস্থিতি (সিমুলেশন)',
+      scDaylight: 'দিনের আলো', scPostwalk: 'হাঁটার পর', scMotion: 'নড়াচড়া', scFlicker: '৫০Hz ফ্লিকার',
+      toneFair: 'ত্বক: উজ্জ্বল', toneMed: 'ত্বক: মাঝারি (দক্ষিণ এশীয়)', toneDeep: 'ত্বক: গাঢ় বাদামী',
+      lblHr: 'হৃদস্পন্দন', lblRr: 'শ্বাস-প্রশ্বাস', lblSqi: 'সিগন্যাল মান',
+      lblBvp: 'পালস ওয়েভফর্ম (BVP · ০.৭–৩.০ Hz)',
+      lblQSnr: 'SNR', lblQLight: 'আলো', lblQMotion: 'স্থিরতা', lblQFlicker: 'ফ্লিকার রোধ',
+      lblHrvTitle: 'HRV ট্রেন্ড (RMSSD / SDNN · ≥১২ সে. উচ্চ-SQI)',
+      hrvGated: '≥১২ সে. উচ্চ-SQI প্রয়োজন',
+      lblTriage: 'প্রি-কনসাল্ট ট্রায়াজ কার্ড',
+      lblPatientId: 'রোগীর রেফ আইডি', lblAge: 'বয়স গ্রুপ', lblRefOx: 'অক্সিমিটার BPM (ঐচ্ছিক)',
+      age1: 'প্রাপ্তবয়স্ক (১৮–৩৯)', age2: 'প্রাপ্তবয়স্ক (৪০–৫৯)', age3: 'প্রবীণ (৬০+)',
+      symFever: 'জ্বর', symCough: 'কাশি', symBreathless: 'শ্বাসকষ্ট', symDizziness: 'মাথা ঘোরা', symExertion: 'মাত্র হাঁটা-চলা',
+      triageLevels: { ROUTINE: 'স্বাভাবিক পরিসর', FOLLOW_UP: 'ফলো-আপ পরামর্শ', URGENT: 'জরুরি পরামর্শ', RETRY: 'পুনরায় স্ক্যান' },
+      triageReasons: {
+        typical_range: 'স্বাভাবিক বিশ্রামকালীন ভাইটালস',
+        low_sqi: 'সিগন্যাল মান কম হওয়ায় যাচাই হয়নি',
+        breathless_with_vitals: 'শ্বাসকষ্টের সাথে অস্বাভাবিক HR/RR',
+        dizziness_with_hr: 'মাথা ঘোরা ও অস্বাভাবিক HR',
+        hr_marked: 'অতিরিক্ত অস্বাভাবিক HR',
+        rr_marked: 'অতিরিক্ত অস্বাভাবিক RR',
+        post_exertion: 'মাত্র হাঁটা-চলা — বিশ্রামে পুনরায় মাপুন',
+        hr_elevated: 'বিশ্রামে HR ৫৫–১০০ BPM এর বাইরে',
+        rr_elevated: 'RR ১২–২০ br/m এর বাইরে',
+        fever_tachycardia: 'জ্বরের সাথে দ্রুত HR',
+        breathless_reported: 'শ্বাসকষ্টের লক্ষণ রয়েছে',
+        dizziness_reported: 'মাথা ঘোরার লক্ষণ রয়েছে',
+        cough_fast_rr: 'কাশির সাথে দ্রুত শ্বাস',
+        algo_disagreement: 'POS ও CHROM ভিন্ন মান — স্থির থেকে পুনরায় নিন',
+      },
+      btnSave: 'অফলাইন কিউতে সেভ করুন', btnCopy: 'JSON কপি করুন', btnCopyFhir: 'FHIR R4 কপি',
+      copiedOk: 'কপি হয়েছে ✓', copyFail: 'কপি ব্লকড',
+      savedOk: 'সেভ হয়েছে ✓',
+      confHigh: 'উচ্চ নির্ভরযোগ্যতা', confMedium: 'মাঝারি নির্ভরযোগ্যতা', confRetry: 'আবার চেষ্টা করুন',
+      hrNormal: 'স্বাভাবিক বিশ্রাম রেঞ্জ', hrHigh: 'বেশি — ডাক্তার দেখান', hrLow: 'কম — পর্যবেক্ষণ প্রয়োজন',
+      rrNormal: 'স্বাভাবিক প্রাপ্তবয়স্ক রেঞ্জ', rrHigh: 'দ্রুত শ্বাস — যাচাই করুন', rrLow: 'ধীর শ্বাস — যাচাই করুন',
+      rrCalib: 'শ্বাস গণনা হচ্ছে…',
+      calibrating: 'ক্যালিব্রেট হচ্ছে…', waiting: 'অপেক্ষা…',
+      monitoring: 'মনিটরিং', locked: 'স্ক্যান লকড', leftSec: (n) => `বাকি ${n} সে.`,
+      pendingScan: 'স্ক্যান অপেক্ষমাণ',
+      // Signal Lab
+      fftTitle: 'লাইভ FFT পাওয়ার স্পেকট্রাম তুলনা (৪২–১৮০ BPM)',
+      fftDesc: 'একই RGB বাফারে POS, CHROM ও GREEN একসাথে বিশ্লেষণ করা হচ্ছে। “নড়াচড়া” মোডে দেখুন কীভাবে GREEN ভুল সিগন্যাল ধরে কিন্তু POS সঠিক পালস রাখে।',
+      compareTitle: 'অ্যালগরিদম বেঞ্চমার্ক (বর্তমান বাফার)',
+      thAlgo: 'অ্যালগরিদম', thHr: 'HR (BPM)', thRr: 'RR (br/m)', thSnr: 'SNR (dB)', thSqi: 'SQI', thStatus: 'অবস্থা',
+      diagTitle: 'ইমেজিং ও পরিবেশ ডায়াগনস্টিকস',
+      dLuma: 'গড় আলো (০–২৫৫)', dFps: 'পরিমাপকৃত FPS', dMotion: 'নড়াচড়া সূচক', dFlicker: '৫০/১০০Hz ফ্লিকার',
+      flickerNote: 'বাংলাদেশে এসি বিদ্যুৎ <strong>৫০ Hz</strong>; সাধারণ এলইডি বাল্ব ১০০ Hz-এ কাঁপে যা ৩০ fps ক্যামেরায় ১০ Hz-এর কাছাকাছি ইন্টারফেয়ার করে। SQI গেট এটি নিয়মিত পর্যবেক্ষণ করে।',
+      rrWaveTitle: 'ডিফারেন্সিয়াল শ্বাস-প্রশ্বাস ওয়েভফর্ম (RIIV · ০.১৩–০.৬০ Hz)',
+      // Queue
+      queueTitle: 'অফলাইন টেলিমেডিসিন কিউ (শুধু সংখ্যা)',
+      queueDesc: 'দুর্বল ইন্টারনেটের গ্রামীণ ক্লিনিকের জন্য। কোনো ভিডিও বা ছবি সংরক্ষণ করা হয় না।',
+      btnSeedVal: 'ডেমো ভ্যালিডেশন লোড', btnExportJson: 'JSON ডাউনলোড', btnExportCsv: 'CSV ডাউনলোড',
+      btnMarkSynced: 'সিঙ্কড চিহ্নিত', btnClear: 'মুছে ফেলুন',
+      stTotal: 'মোট স্ক্যান', stPending: 'সিঙ্ক বাকি', stPaired: 'অক্সিমিটার-পেয়ার্ড', stMae: 'MAE / RMSE',
+      fAll: 'সব', fPending: 'বাকি', fPaired: 'অক্সিমিটার-পেয়ার্ড', fReview: 'যাচাই / রিট্রাই',
+      qthTime: 'সময়', qthRef: 'রেফ আইডি', qthHrrr: 'HR / RR', qthOx: 'অক্সিমিটার', qthSqi: 'SQI / অ্যালগো', qthFlag: 'ফ্ল্যাগ', qthSync: 'সিঙ্ক',
+      emptyQueue: 'কোনো রেকর্ড পাওয়া যায়নি। একটি স্ক্যান সেভ করুন বা ডেমো ভ্যালিডেশন ডেটা লোড করুন।',
+      baTitle: 'ফেজ ২ ভ্যালিডেশন — Bland-Altman গ্রাফ (HR বনাম অক্সিমিটার)',
+      baEmpty: 'Bias, 95% Limits of Agreement ও ±৫ BPM নির্ভুলতা দেখতে অক্সিমিটার BPM-সহ রেকর্ড যোগ করুন অথবা “ডেমো ভ্যালিডেশন লোড” চাপুন।',
+      payloadTitle: 'টেলিমেডিসিন API পেলোড প্রিভিউ (FHIR-ধাঁচের JSON)',
+      footer: 'শুধুমাত্র প্রাথমিক স্ক্রিনিং সহায়ক (DGDA-অনুমোদিত রোগ নির্ণয় নয়)। লোকাল প্রসেসিং · মুখের ভিডিও কখনোই আপলোড হয় না।',
+      camUnavailable: 'ক্যামেরা API চালু করতে HTTPS (বা localhost) প্রয়োজন। ক্যামেরা ছাড়া টেস্ট করতে ডেমো সিমুলেশন ব্যবহার করুন।',
+      camDenied: (name) => `ক্যামেরা চালু করা যায়নি (${name})। টেস্ট চালিয়ে যেতে ডেমো সিমুলেশনে ফিরে যাচ্ছি।`,
+      coach: {
+        calibrating: 'প্রাথমিক ৫ সেকেন্ড সিগন্যাল সংগ্রহ হচ্ছে — স্থির থাকুন…',
+        ok: 'সিগন্যাল পরিষ্কার — মুখ ওভালের ভেতরে রেখে স্বাভাবিকভাবে শ্বাস নিন।',
+        no_face: 'ওভালের ভেতরে মুখের ত্বক পাওয়া যায়নি — ক্যামেরার সামনে মুখ আনুন।',
+        low_light: 'আলো কম — জানালার পাশে বা উজ্জ্বল আলোর দিকে মুখ করুন।',
+        bright_light: 'অতিরিক্ত আলো বা গ্লেয়ার — সরাসরি রোদ এড়িয়ে বসুন।',
+        motion: 'মাথা নড়ছে — অনুগ্রহ করে স্থির থাকুন ও কথা বলবেন না।',
+        flicker: '৫০ Hz এলইডি ফ্লিকার শনাক্ত হয়েছে — প্রাকৃতিক আলোর কাছে যান।',
+        low_fps: 'ক্যামেরার FPS কম — ব্যাকগ্রাউন্ড অ্যাপ বন্ধ করে চেষ্টা করুন।',
+        disagreement: 'POS ও CHROM ভিন্ন মান দেখাচ্ছে — স্থির থেকে ভালো আলোতে চেষ্টা করুন।',
+        weak_signal: 'সিগন্যাল দুর্বল — আলো ও দূরত্ব ঠিক করে স্থির থাকুন।',
+        done: 'স্ক্যান সম্পন্ন — সমন্বিত ট্রায়াজ কার্ড দেখে সেভ করুন।',
+      },
+      voiceStart: 'স্ক্যান শুরু হচ্ছে। অনুগ্রহ করে আলোর দিকে মুখ করে স্থির থাকুন এবং কথা বলবেন না।',
+      voiceDone: 'স্ক্যান সম্পন্ন হয়েছে। অনুগ্রহ করে আপনার ফলাফল দেখুন।',
+      voiceOnMsg: 'ভয়েস গাইড চালু হয়েছে।',
+    },
+  };
+
+  const STORAGE_KEY = 'shastoscan_bd_queue_v1';
+  const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const state = {
+    lang: 'en',
+    voiceEnabled: false,
+    source: 'sim',
+    algorithm: 'FUSION',
+    scenario: 'daylight',
+    skinTone: 'medium',
+    symptoms: { fever: false, cough: false, breathless: false, dizziness: false, exertion: false },
+    samples: [],
+    maxSamples: 480,
+    sim: window.RPPGDsp.createSimulator({ hrBpm: 74, rrBpm: 15, skinTone: 'medium', scenario: 'daylight' }),
+    lastAnalysis: null,
+    lastCompare: null,
+    scanning: false,
+    scanDuration: 30,
+    scanStartMs: 0,
+    scanSnapshots: [],
+    frozenResult: null,
+    stream: null,
+    prevFrameGray: null,
+    faceDetector: null,
+    trackedBox: null, // smoothed normalized [0..1] { x, y, w, h }
+    lastDetectMs: 0,
+    detectInFlight: false,
+    exposureLocked: false,
+    queue: loadQueue(),
+    queueFilter: 'all',
+    activeTab: 'scan',
+    paused: false,
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function loadQueue() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch (e) { return []; }
+  }
+  function persistQueue() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.queue)); } catch (e) {}
+  }
+  function cssVar(name, fallback) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+  }
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function csvCell(v) {
+    const s = v === null || v === undefined ? '' : String(v);
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+  function speak(text) {
+    if (!state.voiceEnabled || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = state.lang === 'bn' ? 'bn-BD' : 'en-US';
+      u.rate = 0.96;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  async function copyTextSafe(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (e) {}
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function triageEvaluate(res) {
+    const t = I18N[state.lang];
+    const out = window.RPPGDsp.evaluateTriage(res, state.symptoms);
+    return {
+      flag: out.level,
+      label: t.triageLevels[out.level] || out.level,
+      tone: out.tone,
+      reasons: out.reasons || [],
+    };
+  }
+
+  function buildPayload(res) {
+    const patientRef = ($('input-patient-id').value || 'BD-TM-101').trim();
+    const ageGroup = $('input-age').value;
+    const refRaw = $('input-ref-ox').value.trim();
+    const refOx = refRaw ? Number(refRaw) : null;
+    const tr = triageEvaluate(res);
+    const activeSymptoms = Object.keys(state.symptoms).filter((k) => state.symptoms[k]);
+    return {
+      schema: 'shastoscan.bd.triage.v2',
+      id: 'SS-' + Date.now().toString(36).toUpperCase(),
+      timestamp: new Date().toISOString(),
+      patient_ref: patientRef,
+      age_group: ageGroup,
+      source: state.source === 'cam' ? 'edge_camera_ram' : `sim_${state.scenario}`,
+      algorithm: res.algorithm,
+      fusion_state: res.fusionState || null,
+      symptoms: activeSymptoms,
+      vitals: {
+        hr_bpm: res.confidence === 'retry' ? null : res.hrBpm,
+        rr_bpm: res.confidence === 'retry' || !res.rrReady ? null : res.rrBpm,
+        hrv_rmssd_ms: res.hrv && res.hrv.hrvReady ? res.hrv.rmssdMs : null,
+        hrv_sdnn_ms: res.hrv && res.hrv.hrvReady ? res.hrv.sdnnMs : null,
+        sqi: res.sqi,
+        snr_db: res.snrDb,
+        confidence: res.confidence,
+        scan_coverage_pct: res.coveragePct !== undefined ? res.coveragePct : null,
+        hr_jitter_bpm: res.hrJitterBpm !== undefined ? res.hrJitterBpm : null,
+      },
+      validation: refOx && Number.isFinite(refOx) ? {
+        ref_oximeter_bpm: refOx,
+        abs_error_bpm: res.confidence === 'retry' ? null : Math.abs(res.hrBpm - refOx),
+      } : null,
+      environment: {
+        avg_luma: res.avgLuma,
+        measured_fps: res.measuredFps,
+        flicker_severity: res.flickerSeverity,
+        motion_index: res.avgMotion,
+        skin_ratio: res.avgSkinRatio,
+        issue_code: res.issue,
+      },
+      triage_flag: tr.flag,
+      triage_reasons: tr.reasons,
+      privacy: { raw_video_stored: false, cloud_video_upload: false, on_device_only: true },
+      synced: false,
+    };
+  }
+
+  function seedSimulatorBuffer() {
+    state.samples = [];
+    state.scanSnapshots = [];
+    state.sim = window.RPPGDsp.createSimulator({ hrBpm: 74, rrBpm: 15, skinTone: state.skinTone, scenario: state.scenario });
+    for (let i = 0; i < 310; i++) {
+      state.samples.push(state.sim.step(33.33 + (i % 3 === 0 ? 1.2 : -0.6)));
+    }
+    runAnalysis();
+  }
+
+  /* ---- Aspect-ratio-matched mirrored cover-crop sampling ---- */
+  const offscreen = document.createElement('canvas');
+  offscreen.width = 160;
+  offscreen.height = 120;
+  const offCtx = offscreen.getContext('2d', { willReadFrequently: true });
+
+  function getActiveRoisNorm() {
+    // Uses smoothed FaceDetector box if available, otherwise calibrated center oval
+    const fb = state.trackedBox || { x: 0.25, y: 0.14, w: 0.50, h: 0.66 };
+    return [
+      { x0: fb.x + fb.w * 0.26, y0: fb.y + fb.h * 0.10, x1: fb.x + fb.w * 0.74, y1: fb.y + fb.h * 0.28 }, // forehead
+      { x0: fb.x + fb.w * 0.12, y0: fb.y + fb.h * 0.44, x1: fb.x + fb.w * 0.36, y1: fb.y + fb.h * 0.66 }, // left cheek
+      { x0: fb.x + fb.w * 0.64, y0: fb.y + fb.h * 0.44, x1: fb.x + fb.w * 0.88, y1: fb.y + fb.h * 0.66 }, // right cheek
+    ];
+  }
+
+  function drawMirroredCover(ctx, video, destW, destH) {
+    const vw = video.videoWidth || destW;
+    const vh = video.videoHeight || destH;
+    const vr = vw / vh;
+    const cr = destW / destH;
+    let dw = destW, dh = destH, dx = 0, dy = 0;
+    if (vr > cr) { dw = destH * vr; dx = (destW - dw) / 2; }
+    else { dh = destW / vr; dy = (destH - dh) / 2; }
+    ctx.save();
+    ctx.translate(destW, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, dx, dy, dw, dh);
+    ctx.restore();
+  }
+
+  function maybeDetectFace(now) {
+    if (!state.faceDetector || state.detectInFlight || now - state.lastDetectMs < 180) return;
+    state.lastDetectMs = now;
+    state.detectInFlight = true;
+    state.faceDetector.detect(offscreen)
+      .then((faces) => {
+        if (faces && faces.length > 0) {
+          const b = faces[0].boundingBox;
+          const next = {
+            x: Math.max(0.02, b.x / offscreen.width),
+            y: Math.max(0.02, b.y / offscreen.height),
+            w: Math.min(0.92, b.width / offscreen.width),
+            h: Math.min(0.92, b.height / offscreen.height),
+          };
+          if (!state.trackedBox) state.trackedBox = next;
+          else {
+            const a = 0.25;
+            state.trackedBox = {
+              x: state.trackedBox.x + (next.x - state.trackedBox.x) * a,
+              y: state.trackedBox.y + (next.y - state.trackedBox.y) * a,
+              w: state.trackedBox.w + (next.w - state.trackedBox.w) * a,
+              h: state.trackedBox.h + (next.h - state.trackedBox.h) * a,
+            };
+          }
+        }
+      })
+      .catch(() => {})
+      .finally(() => { state.detectInFlight = false; });
+  }
+
+  async function startCamera() {
+    const t = I18N[state.lang];
+    $('cam-error').classList.add('hidden');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showCamError(t.camUnavailable);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, min: 20 } },
+        audio: false,
+      });
+      state.stream = stream;
+      state.exposureLocked = false;
+      state.trackedBox = null;
+      const track = stream.getVideoTracks()[0];
+      // Attempt gentle exposure lock after 1.5s settle when device supports manual mode
+      setTimeout(async () => {
+        if (state.stream !== stream || state.exposureLocked) return;
+        try {
+          const caps = track.getCapabilities ? track.getCapabilities() : {};
+          const adv = {};
+          if (caps.exposureMode && caps.exposureMode.includes('manual')) adv.exposureMode = 'manual';
+          if (caps.whiteBalanceMode && caps.whiteBalanceMode.includes('manual')) adv.whiteBalanceMode = 'manual';
+          if (Object.keys(adv).length && track.applyConstraints) {
+            await track.applyConstraints({ advanced: [adv] });
+            state.exposureLocked = true;
+          }
+        } catch (e) {}
+      }, 1500);
+
+      const video = $('video-el');
+      video.srcObject = stream;
+      await video.play();
+      if ('FaceDetector' in window) {
+        try { state.faceDetector = new window.FaceDetector({ fastMode: true, maxDetectedFaces: 1 }); } catch (e) {}
+      }
+      state.samples = [];
+      state.scanSnapshots = [];
+      state.prevFrameGray = null;
+      state.source = 'cam';
+      updateSourceUI();
+    } catch (err) {
+      showCamError(t.camDenied(err.name || 'Error'));
+      stopCamera();
+      state.source = 'sim';
+      updateSourceUI();
+    }
+  }
+
+  function stopCamera() {
+    if (state.stream) {
+      state.stream.getTracks().forEach((tr) => tr.stop());
+      state.stream = null;
+    }
+    state.trackedBox = null;
+    state.exposureLocked = false;
+    $('video-el').srcObject = null;
+  }
+
+  function showCamError(msg) {
+    $('cam-error').textContent = msg;
+    $('cam-error').classList.remove('hidden');
+  }
+
+  function sampleVideoFrame(video, now) {
+    if (!video || video.readyState < 2) return null;
+    drawMirroredCover(offCtx, video, offscreen.width, offscreen.height);
+    maybeDetectFace(now);
+    const d = offCtx.getImageData(0, 0, offscreen.width, offscreen.height).data;
+    const rois = getActiveRoisNorm().map((b) => ({
+      x0: Math.max(0, Math.floor(b.x0 * offscreen.width)),
+      y0: Math.max(0, Math.floor(b.y0 * offscreen.height)),
+      x1: Math.min(offscreen.width, Math.ceil(b.x1 * offscreen.width)),
+      y1: Math.min(offscreen.height, Math.ceil(b.y1 * offscreen.height)),
+    }));
+
+    let rSum = 0, gSum = 0, bSum = 0, skinCount = 0;
+    let allR = 0, allG = 0, allB = 0, allCount = 0;
+    const grayNow = [];
+    for (const box of rois) {
+      for (let y = box.y0; y < box.y1; y++) {
+        for (let x = box.x0; x < box.x1; x++) {
+          const i = (y * offscreen.width + x) * 4;
+          const R = d[i], G = d[i + 1], B = d[i + 2];
+          const Y = 0.299 * R + 0.587 * G + 0.114 * B;
+          const Cb = 128 - 0.168736 * R - 0.331264 * G + 0.5 * B;
+          const Cr = 128 + 0.5 * R - 0.418688 * G - 0.081312 * B;
+          allR += R; allG += G; allB += B; allCount++;
+          grayNow.push(Y);
+          if (Y > 22 && Cb >= 72 && Cb <= 132 && Cr >= 130 && Cr <= 178) {
+            rSum += R; gSum += G; bSum += B; skinCount++;
+          }
+        }
+      }
+    }
+    const skinRatio = allCount > 0 ? skinCount / allCount : 0;
+    const useSkin = skinCount > 60;
+    const r = useSkin ? rSum / skinCount : allR / Math.max(1, allCount);
+    const g = useSkin ? gSum / skinCount : allG / Math.max(1, allCount);
+    const b = useSkin ? bSum / skinCount : allB / Math.max(1, allCount);
+    let motion = 0;
+    if (state.prevFrameGray && state.prevFrameGray.length === grayNow.length) {
+      let diff = 0;
+      for (let i = 0; i < grayNow.length; i += 2) diff += Math.abs(grayNow[i] - state.prevFrameGray[i]);
+      motion = Math.min(1, (diff / Math.max(1, grayNow.length / 2)) / 24);
+    }
+    state.prevFrameGray = grayNow;
+    return { t: now, r, g, b, luma: 0.299 * r + 0.587 * g + 0.114 * b, motion, skinRatio };
+  }
+
+  /* ---- Canvas Helpers & Rendering ---- */
+  function fitCanvas(canvas) {
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w: rect.width, h: rect.height };
+  }
+
+  function drawCaptureViewport() {
+    const fit = fitCanvas($('capture-canvas'));
+    if (!fit) return;
+    const { ctx, w, h } = fit;
+    ctx.clearRect(0, 0, w, h);
+
+    const bg = cssVar('--background', '#0c1414');
+    const surf = cssVar('--card', '#131f1f');
+    const fg = cssVar('--foreground', '#e8f1f0');
+    const primary = cssVar('--primary', '#0d7377');
+    const success = cssVar('--success', '#0e7c58');
+    const warning = cssVar('--warning', '#b45309');
+    const error = cssVar('--error', '#b91c1c');
+    const res = state.frozenResult || state.lastAnalysis;
+    const ringColor = !res || !res.ready ? '#94a3b8' : res.confidence === 'high' ? success : res.confidence === 'medium' ? warning : error;
+
+    if (state.source === 'cam') {
+      const video = $('video-el');
+      if (video.readyState >= 2) {
+        drawMirroredCover(ctx, video, w, h);
+        ctx.fillStyle = 'rgba(0,0,0,0.16)';
+        ctx.fillRect(0, 0, w, h);
+        // Overlay actual live-sampled ROI boxes so alignment is transparent
+        ctx.strokeStyle = primary;
+        ctx.fillStyle = 'rgba(13,115,119,0.18)';
+        ctx.lineWidth = 1.5;
+        getActiveRoisNorm().forEach((b) => {
+          ctx.fillRect(b.x0 * w, b.y0 * h, (b.x1 - b.x0) * w, (b.y1 - b.y0) * h);
+          ctx.strokeRect(b.x0 * w, b.y0 * h, (b.x1 - b.x0) * w, (b.y1 - b.y0) * h);
+        });
+      }
+    } else {
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+      const latest = state.samples[state.samples.length - 1] || { r: 170, g: 122, b: 92, t: 0 };
+      const tSec = (latest.t || 0) / 1000;
+      const bobX = state.scenario === 'motion' && !prefersReducedMotion ? Math.sin(tSec * 9.2) * 5.5 : 0;
+      const bobY = state.scenario === 'motion' && !prefersReducedMotion ? Math.cos(tSec * 5.6) * 3.5 : 0;
+      const cx = w / 2 + bobX, cy = h * 0.47 + bobY;
+      const rx = Math.min(w, h) * 0.22, ry = Math.min(w, h) * 0.29;
+      ctx.beginPath(); ctx.ellipse(cx, cy + ry * 1.48, rx * 1.65, ry * 0.85, 0, Math.PI, 0, false);
+      ctx.fillStyle = surf; ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${Math.round(latest.r)},${Math.round(latest.g)},${Math.round(latest.b)},0.88)`;
+      ctx.fill();
+      ctx.strokeStyle = primary; ctx.fillStyle = 'rgba(13,115,119,0.16)'; ctx.lineWidth = 1.25;
+      [
+        [cx - rx * 0.34, cy - ry * 0.56, rx * 0.68, ry * 0.28],
+        [cx - rx * 0.58, cy + ry * 0.02, rx * 0.34, ry * 0.28],
+        [cx + rx * 0.24, cy + ry * 0.02, rx * 0.34, ry * 0.28],
+      ].forEach(([x, y, pw, ph]) => { ctx.fillRect(x, y, pw, ph); ctx.strokeRect(x, y, pw, ph); });
+      ctx.fillStyle = fg; ctx.globalAlpha = 0.72; ctx.font = '12px ui-monospace, monospace';
+      ctx.fillText(`R ${Math.round(latest.r)}  G ${Math.round(latest.g)}  B ${Math.round(latest.b)}`, 12, h - 52);
+      ctx.globalAlpha = 1;
+    }
+
+    const fb = state.source === 'cam' && state.trackedBox ? state.trackedBox : null;
+    const cx = fb ? (fb.x + fb.w / 2) * w : w / 2;
+    const cy = fb ? (fb.y + fb.h / 2) * h : h * 0.47;
+    const rx = fb ? fb.w * w * 0.52 : Math.min(w, h) * 0.25;
+    const ry = fb ? fb.h * h * 0.52 : Math.min(w, h) * 0.33;
+
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.strokeStyle = ringColor; ctx.stroke(); ctx.setLineDash([]);
+    if (state.scanning) {
+      const frac = Math.min(1, (performance.now() - state.scanStartMs) / 1000 / state.scanDuration);
+      ctx.beginPath(); ctx.ellipse(cx, cy, rx + 6, ry + 6, 0, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+      ctx.lineWidth = 4; ctx.strokeStyle = primary; ctx.stroke();
+    }
+  }
+
+  function drawWaveform(id, data, colorVar) {
+    const fit = fitCanvas($(id));
+    if (!fit) return;
+    const { ctx, w, h } = fit;
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = cssVar('--border', '#d5e0de');
+    ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
+    ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke(); ctx.setLineDash([]);
+    if (!data || data.length < 4) return;
+    ctx.beginPath();
+    const usableH = h - 22;
+    for (let i = 0; i < data.length; i++) {
+      const x = (i / (data.length - 1)) * w;
+      const y = h / 2 - (data[i] / 3.2) * (usableH / 2);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = cssVar(colorVar, '#0d7377'); ctx.lineWidth = 2; ctx.stroke();
+  }
+
+  function drawFFTSpectrum() {
+    const fit = fitCanvas($('fft-canvas'));
+    if (!fit) return;
+    const { ctx, w, h } = fit;
+    ctx.clearRect(0, 0, w, h);
+    const padL = 32, padR = 12, padT = 14, padB = 26, plotW = w - padL - padR, plotH = h - padT - padB;
+    ctx.font = '12px ui-monospace, monospace'; ctx.textAlign = 'center';
+    for (const bpm of [60, 90, 120, 150]) {
+      const x = padL + ((bpm - 42) / 138) * plotW;
+      ctx.strokeStyle = cssVar('--border', '#d5e0de');
+      ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + plotH); ctx.stroke();
+      ctx.fillStyle = cssVar('--muted-foreground', '#526866');
+      ctx.fillText(String(bpm), x, h - 8);
+    }
+    if (!state.lastCompare) return;
+    [
+      ['GREEN', cssVar('--chart-4', '#d97706'), [4, 3], 1.75],
+      ['CHROM', cssVar('--chart-2', '#2563eb'), [], 1.85],
+      ['POS', cssVar('--chart-1', '#0d7377'), [], 2.5],
+    ].forEach(([k, color, dash, width]) => {
+      const r = state.lastCompare[k];
+      if (!r || !r.ready) return;
+      ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash);
+      ctx.beginPath();
+      r.spectrumBins.forEach((bin, i) => {
+        const x = padL + ((bin.bpm - 42) / 138) * plotW;
+        const y = padT + plotH - bin.mag * plotH;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke(); ctx.restore();
+    });
+  }
+
+  function drawBlandAltman(stats) {
+    const fit = fitCanvas($('ba-canvas'));
+    if (!fit) return;
+    const { ctx, w, h } = fit;
+    ctx.clearRect(0, 0, w, h);
+
+    const border = cssVar('--border', '#d5e0de');
+    const muted = cssVar('--muted-foreground', '#526866');
+    const primary = cssVar('--primary', '#0d7377');
+    const warning = cssVar('--warning', '#b45309');
+
+    if (!stats || !stats.count) {
+      ctx.fillStyle = muted;
+      ctx.font = '12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('No oximeter-paired records yet', w / 2, h / 2 + 4);
+      return;
+    }
+
+    const padL = 42, padR = 16, padT = 18, padB = 26;
+    const plotW = w - padL - padR, plotH = h - padT - padB;
+    const avgs = stats.points.map((p) => p.avg);
+    const minX = Math.max(40, Math.floor(Math.min(...avgs) - 6));
+    const maxX = Math.min(180, Math.ceil(Math.max(...avgs) + 6));
+    const maxAbsY = Math.max(8, Math.ceil(Math.max(Math.abs(stats.loaLow), Math.abs(stats.loaHigh), ...stats.points.map((p) => Math.abs(p.diff))) + 2));
+
+    const xOf = (v) => padL + ((v - minX) / Math.max(1, maxX - minX)) * plotW;
+    const yOf = (v) => padT + plotH / 2 - (v / maxAbsY) * (plotH / 2);
+
+    // Zero line
+    ctx.strokeStyle = border; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padL, yOf(0)); ctx.lineTo(w - padR, yOf(0)); ctx.stroke();
+
+    // Bias & 95% LoA dashed lines
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = primary;
+    ctx.beginPath(); ctx.moveTo(padL, yOf(stats.bias)); ctx.lineTo(w - padR, yOf(stats.bias)); ctx.stroke();
+    ctx.strokeStyle = warning;
+    [stats.loaHigh, stats.loaLow].forEach((lv) => {
+      ctx.beginPath(); ctx.moveTo(padL, yOf(lv)); ctx.lineTo(w - padR, yOf(lv)); ctx.stroke();
+    });
+    ctx.setLineDash([]);
+
+    // Y labels
+    ctx.font = '11px ui-monospace, monospace';
+    ctx.fillStyle = muted;
+    ctx.textAlign = 'right';
+    ctx.fillText(`+${maxAbsY}`, padL - 6, padT + 4);
+    ctx.fillText('0', padL - 6, yOf(0) + 4);
+    ctx.fillText(`-${maxAbsY}`, padL - 6, padT + plotH + 3);
+
+    // X ticks
+    ctx.textAlign = 'center';
+    [minX, Math.round((minX + maxX) / 2), maxX].forEach((xv) => {
+      ctx.fillText(`${xv}`, xOf(xv), h - 8);
+    });
+
+    // Scatter points
+    ctx.fillStyle = primary;
+    stats.points.forEach((pt) => {
+      ctx.beginPath();
+      ctx.arc(xOf(pt.avg), yOf(pt.diff), 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  /* ---- Analysis & UI Update ---- */
+  function runAnalysis() {
+    if (state.samples.length < 40) {
+      state.lastAnalysis = { ready: false };
+      updateUI();
+      return;
+    }
+    const pos = window.RPPGDsp.analyze(state.samples, { algorithm: 'POS', fs: 30 });
+    const chrom = window.RPPGDsp.analyze(state.samples, { algorithm: 'CHROM', fs: 30 });
+    const green = window.RPPGDsp.analyze(state.samples, { algorithm: 'GREEN', fs: 30 });
+    const fusion = window.RPPGDsp.analyze(state.samples, { algorithm: 'FUSION', fs: 30, precomputed: { POS: pos, CHROM: chrom } });
+    state.lastCompare = { FUSION: fusion, POS: pos, CHROM: chrom, GREEN: green };
+    state.lastAnalysis = state.lastCompare[state.algorithm] || fusion;
+    if (state.scanning && state.lastAnalysis.ready) {
+      state.scanSnapshots.push(state.lastAnalysis);
+    }
+    updateUI();
+  }
+
+  function updateUI() {
+    const t = I18N[state.lang];
+    const res = state.frozenResult || state.lastAnalysis;
+    $('source-badge').textContent = state.source === 'cam'
+      ? (res && res.ready ? `${t.srcCam} · ${res.measuredFps} fps${state.exposureLocked ? ' · AE lock' : ''}` : t.srcCam)
+      : `Sim (${state.scenario}) · 30 fps`;
+    $('scan-timer-badge').textContent = state.scanning
+      ? t.leftSec(Math.max(0, Math.ceil(state.scanDuration - (performance.now() - state.scanStartMs) / 1000)))
+      : (state.frozenResult ? t.locked : t.monitoring);
+
+    if (!res || !res.ready) {
+      $('val-hr').textContent = '--'; $('val-rr').textContent = '--'; $('val-sqi').textContent = '--';
+      $('val-hrv').textContent = '--';
+      $('note-hr').textContent = t.calibrating; $('note-rr').textContent = t.calibrating; $('note-conf').textContent = t.waiting;
+      $('coach-text').textContent = t.coach.calibrating;
+      $('beat-dot').classList.remove('pulse');
+      drawWaveform('bvp-canvas', null, '--primary');
+      return;
+    }
+
+    const showHr = res.confidence !== 'retry';
+    const showRr = showHr && res.rrReady;
+    $('val-hr').textContent = showHr ? res.hrBpm : '--';
+    $('val-rr').textContent = showRr ? res.rrBpm : '--';
+    $('val-sqi').textContent = res.sqi;
+    const fusionMeta = res.algorithm === 'FUSION' && res.fusionState ? ` · ${res.fusionState}` : '';
+    $('meta-snr').textContent = `SNR: ${res.snrDb >= 0 ? '+' : ''}${res.snrDb.toFixed(1)} dB${fusionMeta}`;
+    $('note-hr').textContent = !showHr ? t.confRetry : (res.hrBpm > 100 ? t.hrHigh : res.hrBpm < 55 ? t.hrLow : t.hrNormal);
+    $('note-rr').textContent = !showHr ? t.confRetry : (!res.rrReady ? t.rrCalib : (res.rrBpm > 20 ? t.rrHigh : res.rrBpm < 12 ? t.rrLow : t.rrNormal));
+    $('note-conf').textContent = res.confidence === 'high' ? t.confHigh : res.confidence === 'medium' ? t.confMedium : t.confRetry;
+    $('note-conf').className = 'text-xs font-medium truncate ' + (res.confidence === 'high' ? 'text-success' : res.confidence === 'medium' ? 'text-warning' : 'text-error');
+    $('coach-dot').className = 'dot ' + (res.confidence === 'high' ? '' : res.confidence === 'medium' ? 'warning' : 'error');
+    $('coach-text').textContent = t.coach[state.frozenResult ? 'done' : (res.issue || 'ok')] || t.coach.ok;
+
+    if (res.hrv && res.hrv.hrvReady) {
+      $('val-hrv').textContent = `${res.hrv.rmssdMs} / ${res.hrv.sdnnMs} ms`;
+    } else {
+      $('val-hrv').textContent = t.hrvGated;
+    }
+
+    if (!prefersReducedMotion && showHr && res.lastPulse > 0.75) {
+      $('beat-dot').classList.add('pulse');
+      setTimeout(() => $('beat-dot').classList.remove('pulse'), 140);
+    }
+
+    ['snr', 'light', 'motion', 'flicker'].forEach((k) => {
+      $(`val-q-${k}`).textContent = res.components[k];
+      $(`bar-q-${k}`).style.width = `${res.components[k]}%`;
+    });
+
+    const tr = triageEvaluate(res);
+    $('triage-status-pill').textContent = tr.label;
+    $('triage-status-pill').className = `pill px-2 py-0.5 rounded text-xs font-semibold ${tr.tone}`;
+    const reasonText = tr.reasons.map((r) => t.triageReasons[r] || r).join(' · ');
+    const refRaw = $('input-ref-ox').value.trim();
+    const refNote = refRaw && showHr ? ` · Ref Δ: ${Math.abs(res.hrBpm - Number(refRaw))} BPM` : '';
+    const aggNote = res.aggregated ? ` · ${res.coveragePct}% valid (±${res.hrJitterBpm} BPM)` : '';
+
+    if (!showHr) {
+      $('triage-summary-text').textContent = state.lang === 'bn'
+        ? `সিগন্যাল মান পর্যাপ্ত নয় (SQI ${res.sqi})। ${t.coach[res.issue] || ''}`
+        : `Signal quality too low (SQI ${res.sqi}). ${t.coach[res.issue] || ''}`;
+    } else {
+      const rrTxt = showRr ? `${res.rrBpm} br/m` : t.rrCalib;
+      const algoTag = res.algorithm === 'FUSION' && res.fusionAgreementBpm !== undefined
+        ? `FUSION (Δ${res.fusionAgreementBpm})`
+        : res.algorithm;
+      $('triage-summary-text').textContent = state.lang === 'bn'
+        ? `${algoTag}: HR ${res.hrBpm} BPM, RR ${rrTxt}, SQI ${res.sqi}/100 — ${tr.label} (${reasonText})${aggNote}${refNote}`
+        : `${algoTag}: HR ${res.hrBpm} BPM, RR ${rrTxt}, SQI ${res.sqi}/100 — ${tr.label} (${reasonText})${aggNote}${refNote}`;
+    }
+
+    drawWaveform('bvp-canvas', res.normBvp, res.confidence === 'high' ? '--success' : '--primary');
+
+    if (state.activeTab === 'lab') {
+      drawFFTSpectrum();
+      drawWaveform('rr-canvas', res.normResp, '--chart-2');
+      $('meta-rr-snr').textContent = `RR SNR: ${res.rrSnrDb >= 0 ? '+' : ''}${res.rrSnrDb.toFixed(1)} dB`;
+      $('diag-luma').textContent = res.avgLuma;
+      $('diag-fps').textContent = res.measuredFps;
+      $('diag-motion').textContent = res.avgMotion.toFixed(2);
+      $('diag-flicker').textContent = `${Math.round(res.flickerSeverity * 100)}%`;
+      $('compare-tbody').innerHTML = ['FUSION', 'POS', 'CHROM', 'GREEN'].map((k) => {
+        const r = state.lastCompare[k];
+        const cls = r.confidence === 'high' ? 'text-success' : r.confidence === 'medium' ? 'text-warning' : 'text-error';
+        return `<tr><td><strong>${k}${k === state.algorithm ? ' *' : ''}</strong></td><td>${r.hrBpmExact.toFixed(1)}</td><td>${r.rrReady ? r.rrBpmExact.toFixed(1) : '--'}</td><td>${r.snrDb >= 0 ? '+' : ''}${r.snrDb.toFixed(1)}</td><td>${r.sqi}</td><td class="${cls}">${r.confidence}</td></tr>`;
+      }).join('');
+    }
+  }
+
+  function filteredQueue() {
+    if (state.queueFilter === 'pending') return state.queue.filter((x) => !x.synced);
+    if (state.queueFilter === 'paired') return state.queue.filter((x) => x.validation && x.validation.ref_oximeter_bpm !== null);
+    if (state.queueFilter === 'review') return state.queue.filter((x) => x.triage_flag !== 'NORMAL' && x.triage_flag !== 'ROUTINE');
+    return state.queue;
+  }
+
+  function renderQueue() {
+    const t = I18N[state.lang];
+    $('queue-badge').textContent = state.queue.length;
+    $('stat-total').textContent = state.queue.length;
+    $('stat-pending').textContent = state.queue.filter((x) => !x.synced).length;
+
+    const stats = window.RPPGDsp.computeValidationStats(state.queue);
+    $('stat-paired').textContent = stats.count;
+    $('stat-mae').textContent = stats.count ? `${stats.mae} / ${stats.rmse}` : '--';
+    $('ba-within5').textContent = stats.count ? `${stats.within5Pct}% ±5 BPM` : '--';
+    $('lbl-ba-meta').textContent = stats.count
+      ? `n=${stats.count} · Bias ${stats.bias >= 0 ? '+' : ''}${stats.bias} BPM · 95% LoA [${stats.loaLow}, ${stats.loaHigh}] BPM`
+      : t.baEmpty;
+
+    const rows = filteredQueue().slice().reverse();
+    $('queue-tbody').innerHTML = rows.length
+      ? rows.map((r) => {
+        const ts = new Date(r.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const hrStr = r.vitals.hr_bpm !== null ? `${r.vitals.hr_bpm} / ${r.vitals.rr_bpm ?? '--'}` : 'RETRY';
+        const oxStr = r.validation ? `${r.validation.ref_oximeter_bpm} (±${r.validation.abs_error_bpm ?? '-'})` : '—';
+        const cls = (r.triage_flag === 'NORMAL' || r.triage_flag === 'ROUTINE') ? 'text-success' : (r.triage_flag === 'URGENT' ? 'text-error' : 'text-warning');
+        return `<tr>
+          <td class="mono">${ts}</td>
+          <td class="mono">${escapeHtml(r.patient_ref)}</td>
+          <td class="mono"><strong>${hrStr}</strong></td>
+          <td class="mono">${oxStr}</td>
+          <td class="mono">${r.vitals.sqi} · ${escapeHtml(r.algorithm)}</td>
+          <td class="${cls}"><strong>${escapeHtml(r.triage_flag)}</strong></td>
+          <td>${r.synced ? (state.lang === 'bn' ? 'সিঙ্কড' : 'Synced') : (state.lang === 'bn' ? 'বাকি' : 'Queued')}</td>
+          <td><button class="row-del" data-del-id="${escapeHtml(r.id)}" title="Delete record" aria-label="Delete ${escapeHtml(r.patient_ref)}">✕</button></td>
+        </tr>`;
+      }).join('')
+      : `<tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:20px;">${escapeHtml(t.emptyQueue)}</td></tr>`;
+
+    if (state.activeTab === 'queue') drawBlandAltman(stats);
+
+    const latest = state.queue.length ? state.queue[state.queue.length - 1] : (state.lastAnalysis && state.lastAnalysis.ready ? buildPayload(state.lastAnalysis) : {});
+    const jsonPretty = JSON.stringify(latest, null, 2);
+    $('payload-preview').textContent = jsonPretty;
+    $('payload-bytes').textContent = `${new Blob([JSON.stringify(latest)]).size} bytes`;
+  }
+
+  function applyLanguage() {
+    const t = I18N[state.lang];
+    document.documentElement.lang = state.lang === 'bn' ? 'bn' : 'en';
+    $('app-title').textContent = t.title; $('app-subtitle').textContent = t.subtitle;
+    $('voice-label').textContent = state.voiceEnabled ? t.voiceOn : t.voiceOff;
+    $('voice-icon').textContent = state.voiceEnabled ? '🔊' : '🔇';
+    $('btn-voice').setAttribute('aria-pressed', String(state.voiceEnabled));
+    $('consent-text').innerHTML = t.consentHtml; $('btn-consent').textContent = t.consentBtn;
+    $('tab-scan').textContent = t.tabScan; $('tab-lab').textContent = t.tabLab; $('tab-queue-label').textContent = t.tabQueue;
+    $('src-sim').textContent = t.srcSim; $('src-cam').textContent = t.srcCam; $('lbl-algo').textContent = t.lblAlgo;
+    const algoSel = $('algo-select');
+    algoSel.options[0].text = t.algoFusion; algoSel.options[1].text = t.algoPos; algoSel.options[2].text = t.algoChrom; algoSel.options[3].text = t.algoGreen;
+    $('btn-start-scan').textContent = state.scanning ? t.btnCancel : t.btnStart(state.scanDuration);
+    $('btn-reset').textContent = t.btnReset; $('lbl-scenario').textContent = t.lblScenario;
+    const toneSel = $('sim-tone');
+    toneSel.options[0].text = t.toneFair; toneSel.options[1].text = t.toneMed; toneSel.options[2].text = t.toneDeep;
+    $('lbl-hr').textContent = t.lblHr; $('lbl-rr').textContent = t.lblRr; $('lbl-sqi').textContent = t.lblSqi;
+    $('lbl-bvp').textContent = t.lblBvp; $('lbl-q-snr').textContent = t.lblQSnr; $('lbl-q-light').textContent = t.lblQLight;
+    $('lbl-q-motion').textContent = t.lblQMotion; $('lbl-q-flicker').textContent = t.lblQFlicker;
+    $('lbl-hrv-title').textContent = t.lblHrvTitle;
+    $('lbl-triage-title').textContent = t.lblTriage; $('lbl-patient-id').textContent = t.lblPatientId;
+    $('lbl-age-group').textContent = t.lblAge; $('lbl-ref-ox').textContent = t.lblRefOx;
+    const ageSel = $('input-age');
+    ageSel.options[0].text = t.age1; ageSel.options[1].text = t.age2; ageSel.options[2].text = t.age3;
+    $('sym-fever').textContent = t.symFever; $('sym-cough').textContent = t.symCough;
+    $('sym-breathless').textContent = t.symBreathless; $('sym-dizziness').textContent = t.symDizziness;
+    $('sym-exertion').textContent = t.symExertion;
+    $('btn-save-record').textContent = t.btnSave; $('btn-copy-json').textContent = t.btnCopy;
+    $('btn-copy-fhir').textContent = t.btnCopyFhir;
+    const scMap = { daylight: t.scDaylight, postwalk: t.scPostwalk, motion: t.scMotion, flicker: t.scFlicker };
+    document.querySelectorAll('.sc-btn').forEach((b) => { b.textContent = scMap[b.dataset.scenario]; });
+    // Signal Lab
+    $('lbl-fft-title').textContent = t.fftTitle; $('lbl-fft-desc').textContent = t.fftDesc;
+    $('lbl-compare-title').textContent = t.compareTitle;
+    $('th-algo').textContent = t.thAlgo; $('th-hr').textContent = t.thHr; $('th-rr').textContent = t.thRr;
+    $('th-snr').textContent = t.thSnr; $('th-sqi').textContent = t.thSqi; $('th-status').textContent = t.thStatus;
+    $('lbl-diag-title').textContent = t.diagTitle;
+    $('lbl-d-luma').textContent = t.dLuma; $('lbl-d-fps').textContent = t.dFps;
+    $('lbl-d-motion').textContent = t.dMotion; $('lbl-d-flicker').textContent = t.dFlicker;
+    $('lbl-flicker-note').innerHTML = t.flickerNote; $('lbl-rr-wave').textContent = t.rrWaveTitle;
+    // Queue
+    $('lbl-queue-title').textContent = t.queueTitle; $('lbl-queue-desc').textContent = t.queueDesc;
+    $('btn-seed-val').textContent = t.btnSeedVal; $('btn-export-json').textContent = t.btnExportJson;
+    $('btn-export-csv').textContent = t.btnExportCsv; $('btn-mark-synced').textContent = t.btnMarkSynced;
+    $('btn-clear-queue').textContent = t.btnClear;
+    $('lbl-st-total').textContent = t.stTotal; $('lbl-st-pending').textContent = t.stPending;
+    $('lbl-st-paired').textContent = t.stPaired; $('lbl-st-mae').textContent = t.stMae;
+    const fMap = { all: t.fAll, pending: t.fPending, paired: t.fPaired, review: t.fReview };
+    document.querySelectorAll('.filter-btn').forEach((b) => { b.textContent = fMap[b.dataset.filter]; });
+    $('qth-time').textContent = t.qthTime; $('qth-ref').textContent = t.qthRef; $('qth-hrrr').textContent = t.qthHrrr;
+    $('qth-ox').textContent = t.qthOx; $('qth-sqi').textContent = t.qthSqi; $('qth-flag').textContent = t.qthFlag; $('qth-sync').textContent = t.qthSync;
+    $('lbl-ba-title').textContent = t.baTitle; $('lbl-payload-title').textContent = t.payloadTitle;
+    $('footer-note').textContent = t.footer;
+
+    $('lang-en').classList.toggle('active', state.lang === 'en');
+    $('lang-bn').classList.toggle('active', state.lang === 'bn');
+    updateUI();
+    renderQueue();
+  }
+
+  function updateSourceUI() {
+    $('src-sim').classList.toggle('active', state.source === 'sim');
+    $('src-cam').classList.toggle('active', state.source === 'cam');
+    $('sim-controls').classList.toggle('hidden', state.source !== 'sim');
+  }
+
+  function downloadFile(name, content, type) {
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    const a = document.createElement('a'); a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  }
+
+  function loadDemoValidationSet() {
+    const samples = [
+      ['BD-VAL-01', '18-39', 72, 73, 15, 44, 94, 'ROUTINE'],
+      ['BD-VAL-02', '18-39', 68, 67, 14, 51, 96, 'ROUTINE'],
+      ['BD-VAL-03', '40-59', 84, 86, 16, 36, 88, 'ROUTINE'],
+      ['BD-VAL-04', '40-59', 79, 77, 15, 39, 81, 'ROUTINE'],
+      ['BD-VAL-05', '60+',   91, 94, 18, 28, 74, 'ROUTINE'],
+      ['BD-VAL-06', '18-39', 108, 106, 22, 22, 91, 'FOLLOW_UP'],
+      ['BD-VAL-07', '40-59', 64, 65, 13, 56, 93, 'ROUTINE'],
+      ['BD-VAL-08', '60+',   76, 80, 17, null, 63, 'ROUTINE'],
+    ];
+    const now = Date.now();
+    samples.forEach(([ref, age, ox, est, rr, rmssd, sqi, flag], i) => {
+      state.queue.push({
+        schema: 'shastoscan.bd.triage.v2',
+        id: 'DEMO-' + (now + i).toString(36).toUpperCase(),
+        timestamp: new Date(now - (samples.length - i) * 60000).toISOString(),
+        patient_ref: ref,
+        age_group: age,
+        source: 'demo_validation',
+        algorithm: 'FUSION',
+        fusion_state: 'consensus',
+        symptoms: flag === 'FOLLOW_UP' ? ['fever'] : [],
+        vitals: { hr_bpm: est, rr_bpm: rr, hrv_rmssd_ms: rmssd, hrv_sdnn_ms: rmssd ? Math.round(rmssd * 1.15) : null, sqi, snr_db: Number((sqi / 7 - 2).toFixed(1)), confidence: sqi >= 68 ? 'high' : 'medium' },
+        validation: { ref_oximeter_bpm: ox, abs_error_bpm: Math.abs(est - ox) },
+        environment: { avg_luma: 132, measured_fps: 29.8, flicker_severity: 0.14, motion_index: 0.08, skin_ratio: 0.91, issue_code: 'ok' },
+        triage_flag: flag,
+        triage_reasons: flag === 'FOLLOW_UP' ? ['hr_elevated', 'rr_elevated', 'fever_tachycardia'] : ['typical_range'],
+        privacy: { raw_video_stored: false, cloud_video_upload: false, on_device_only: true },
+        synced: i < 3,
+      });
+    });
+    persistQueue();
+    renderQueue();
+  }
+
+  // Event bindings
+  $('lang-en').addEventListener('click', () => { state.lang = 'en'; applyLanguage(); });
+  $('lang-bn').addEventListener('click', () => { state.lang = 'bn'; applyLanguage(); });
+  $('btn-voice').addEventListener('click', () => {
+    state.voiceEnabled = !state.voiceEnabled;
+    applyLanguage();
+    if (state.voiceEnabled) speak(I18N[state.lang].voiceOnMsg);
+  });
+  $('btn-consent').addEventListener('click', () => $('consent-banner').classList.add('hidden'));
+
+  document.querySelectorAll('.tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.activeTab = btn.dataset.tab;
+      document.querySelectorAll('.tab').forEach((b) => {
+        const act = b.dataset.tab === state.activeTab;
+        b.classList.toggle('active', act);
+        b.setAttribute('aria-selected', String(act));
+      });
+      ['scan', 'lab', 'queue'].forEach((id) => $(`panel-${id}`).classList.toggle('hidden', id !== state.activeTab));
+      if (state.activeTab === 'lab') runAnalysis();
+      if (state.activeTab === 'queue') renderQueue();
+      if (state.activeTab === 'scan') drawCaptureViewport();
+    });
+  });
+
+  $('src-sim').addEventListener('click', () => { stopCamera(); $('cam-error').classList.add('hidden'); state.source = 'sim'; state.frozenResult = null; updateSourceUI(); seedSimulatorBuffer(); });
+  $('src-cam').addEventListener('click', () => { state.frozenResult = null; startCamera(); });
+  $('algo-select').addEventListener('change', (e) => {
+    state.algorithm = e.target.value;
+    if (state.lastCompare && state.lastCompare[state.algorithm]) { state.lastAnalysis = state.lastCompare[state.algorithm]; updateUI(); }
+  });
+  $('sim-tone').addEventListener('change', (e) => { state.skinTone = e.target.value; state.frozenResult = null; seedSimulatorBuffer(); });
+  document.querySelectorAll('.sc-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.scenario = btn.dataset.scenario; state.frozenResult = null;
+      document.querySelectorAll('.sc-btn').forEach((b) => b.classList.toggle('active', b.dataset.scenario === state.scenario));
+      seedSimulatorBuffer();
+    });
+  });
+  $('scan-duration').addEventListener('change', (e) => { state.scanDuration = Number(e.target.value); if (!state.scanning) applyLanguage(); });
+  $('btn-start-scan').addEventListener('click', () => {
+    if (state.scanning) { state.scanning = false; state.scanSnapshots = []; applyLanguage(); return; }
+    state.frozenResult = null; state.scanSnapshots = []; state.scanning = true; state.scanStartMs = performance.now();
+    speak(I18N[state.lang].voiceStart); applyLanguage();
+  });
+  $('btn-reset').addEventListener('click', () => {
+    state.scanning = false; state.frozenResult = null; state.scanSnapshots = [];
+    if (state.source === 'sim') seedSimulatorBuffer(); else state.samples = [];
+    applyLanguage();
+  });
+  $('input-ref-ox').addEventListener('input', updateUI);
+  $('btn-save-record').addEventListener('click', () => {
+    const res = state.frozenResult || state.lastAnalysis;
+    if (!res || !res.ready) return;
+    state.queue.push(buildPayload(res)); persistQueue(); renderQueue();
+    const pid = $('input-patient-id');
+    const m = pid.value.match(/^(.*?)(\d+)$/);
+    if (m) pid.value = m[1] + String(Number(m[2]) + 1).padStart(m[2].length, '0');
+    $('save-toast').textContent = I18N[state.lang].savedOk;
+    $('save-toast').classList.remove('hidden');
+    setTimeout(() => $('save-toast').classList.add('hidden'), 1800);
+  });
+  $('btn-copy-json').addEventListener('click', async () => {
+    const res = state.frozenResult || state.lastAnalysis;
+    if (!res || !res.ready) return;
+    const ok = await copyTextSafe(JSON.stringify(buildPayload(res), null, 2));
+    const t = I18N[state.lang];
+    $('btn-copy-json').textContent = ok ? t.copiedOk : t.copyFail;
+    setTimeout(() => { $('btn-copy-json').textContent = I18N[state.lang].btnCopy; }, 1600);
+  });
+
+  $('btn-copy-fhir').addEventListener('click', async () => {
+    const res = state.frozenResult || state.lastAnalysis;
+    if (!res || !res.ready) return;
+    const bundle = window.RPPGDsp.buildFhirBundle(buildPayload(res));
+    const ok = await copyTextSafe(JSON.stringify(bundle, null, 2));
+    const t = I18N[state.lang];
+    $('btn-copy-fhir').textContent = ok ? t.copiedOk : t.copyFail;
+    setTimeout(() => { $('btn-copy-fhir').textContent = I18N[state.lang].btnCopyFhir; }, 1600);
+  });
+
+  $('symptom-row').addEventListener('change', (e) => {
+    const cb = e.target.closest('input[data-sym]');
+    if (!cb) return;
+    state.symptoms[cb.dataset.sym] = cb.checked;
+    const chip = cb.closest('.sym-chip');
+    if (chip) chip.classList.toggle('checked', cb.checked);
+    updateUI();
+  });
+
+  document.querySelectorAll('.filter-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.queueFilter = btn.dataset.filter;
+      document.querySelectorAll('.filter-btn').forEach((b) => b.classList.toggle('active', b.dataset.filter === state.queueFilter));
+      renderQueue();
+    });
+  });
+
+  $('queue-tbody').addEventListener('click', (e) => {
+    const delBtn = e.target.closest('.row-del');
+    if (!delBtn) return;
+    const id = delBtn.dataset.delId;
+    state.queue = state.queue.filter((r) => r.id !== id);
+    persistQueue();
+    renderQueue();
+  });
+
+  $('btn-seed-val').addEventListener('click', loadDemoValidationSet);
+  $('btn-export-json').addEventListener('click', () => downloadFile('shastoscan_bd_queue.json', JSON.stringify(state.queue, null, 2), 'application/json'));
+  $('btn-export-csv').addEventListener('click', () => {
+    const header = ['id', 'timestamp', 'patient_ref', 'age_group', 'source', 'algorithm', 'fusion_state', 'hr_bpm', 'rr_bpm', 'hrv_rmssd_ms', 'hrv_sdnn_ms', 'ref_oximeter_bpm', 'abs_error_bpm', 'sqi', 'snr_db', 'confidence', 'avg_luma', 'flicker_severity', 'skin_ratio', 'triage_flag', 'triage_reasons', 'synced'];
+    const rows = state.queue.map((r) => [
+      r.id, r.timestamp, r.patient_ref, r.age_group, r.source, r.algorithm, r.fusion_state ?? '',
+      r.vitals.hr_bpm ?? '', r.vitals.rr_bpm ?? '',
+      r.vitals.hrv_rmssd_ms ?? '', r.vitals.hrv_sdnn_ms ?? '',
+      r.validation ? r.validation.ref_oximeter_bpm : '',
+      r.validation ? (r.validation.abs_error_bpm ?? '') : '',
+      r.vitals.sqi, r.vitals.snr_db, r.vitals.confidence,
+      r.environment.avg_luma, r.environment.flicker_severity, r.environment.skin_ratio ?? '',
+      r.triage_flag, Array.isArray(r.triage_reasons) ? r.triage_reasons.join('|') : '', r.synced,
+    ].map(csvCell).join(','));
+    downloadFile('shastoscan_bd_validation.csv', [header.join(','), ...rows].join('\n'), 'text/csv');
+  });
+  $('btn-mark-synced').addEventListener('click', () => { state.queue = state.queue.map((r) => ({ ...r, synced: true })); persistQueue(); renderQueue(); });
+  $('btn-clear-queue').addEventListener('click', () => { state.queue = []; persistQueue(); renderQueue(); });
+
+  window.addEventListener('themechange', () => {
+    if (state.activeTab === 'scan') drawCaptureViewport();
+    updateUI();
+    if (state.activeTab === 'queue') drawBlandAltman(window.RPPGDsp.computeValidationStats(state.queue));
+  });
+  window.addEventListener('resize', () => {
+    if (state.activeTab === 'scan') drawCaptureViewport();
+    updateUI();
+    if (state.activeTab === 'queue') drawBlandAltman(window.RPPGDsp.computeValidationStats(state.queue));
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    state.paused = document.hidden;
+    if (!state.paused) lastFrameMs = performance.now();
+  });
+
+  let lastFrameMs = 0, lastAnalyzeMs = 0;
+  function tick(now) {
+    if (!state.paused && now - lastFrameMs >= 32) {
+      const dt = lastFrameMs ? Math.max(16, Math.min(66, now - lastFrameMs)) : 33.33;
+      lastFrameMs = now;
+      if (!state.frozenResult) {
+        if (state.source === 'sim') state.samples.push(state.sim.step(dt));
+        else if (state.source === 'cam') {
+          const s = sampleVideoFrame($('video-el'), now);
+          if (s) state.samples.push(s);
+        }
+        if (state.samples.length > state.maxSamples) state.samples.splice(0, state.samples.length - state.maxSamples);
+      }
+      if (state.activeTab === 'scan') drawCaptureViewport();
+      if (state.scanning && (now - state.scanStartMs) / 1000 >= state.scanDuration) {
+        state.scanning = false;
+        runAnalysis();
+        const agg = window.RPPGDsp.aggregateScan(state.scanSnapshots, state.lastAnalysis);
+        if (agg && agg.ready) state.frozenResult = agg;
+        speak(I18N[state.lang].voiceDone);
+        applyLanguage();
+      }
+    }
+    if (!state.paused && !state.frozenResult && now - lastAnalyzeMs >= 420) {
+      lastAnalyzeMs = now;
+      runAnalysis();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  seedSimulatorBuffer();
+  applyLanguage();
+  requestAnimationFrame(tick);
+})();
+
+</script>
+</body>
+</html>
